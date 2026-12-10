@@ -14,6 +14,7 @@ import '../../../core/utils/format.dart';
 import '../../../core/widgets/autosuggest.dart';
 import '../../../core/widgets/common.dart';
 import '../../../core/widgets/states.dart';
+import '../../../data/repositories/jobs_repository.dart';
 import '../../../routing/router.dart';
 import '../../../routing/shell.dart';
 import 'filter_sheet.dart';
@@ -162,7 +163,14 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
                     separatorBuilder: (_, _) => const SizedBox(height: Sp.x3),
                     itemBuilder: (context, i) {
                       if (i == 0) {
-                        return Row(
+                        // A Wrap, not a Row: on a narrow phone (or at a large
+                        // text size) the sort control drops under the count
+                        // rather than overflowing it.
+                        return Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: Sp.x2,
+                          runSpacing: Sp.x2,
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -195,6 +203,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
                                 ],
                               ),
                             ),
+                            _SortMenu(sort: query.sort),
                           ],
                         );
                       }
@@ -295,6 +304,59 @@ class _WorkModeChips extends ConsumerWidget {
           chip(labelFor(workModeLabels, 'hybrid'), Icons.sync_alt_rounded, const ['hybrid']),
           chip(labelFor(workModeLabels, 'onsite'), Icons.apartment_rounded, const ['onsite']),
         ],
+      ),
+    );
+  }
+}
+
+/// "Sort by", as the web's results header offers it: most recent, highest
+/// salary, most applied. Changing it starts a fresh page 1, like a filter.
+class _SortMenu extends ConsumerWidget {
+  const _SortMenu({required this.sort});
+  final String? sort;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = sort ?? jobSortValues.first;
+    return PopupMenuButton<String>(
+      tooltip: 'Sort by',
+      initialValue: current,
+      onSelected: (v) {
+        final q = ref.read(jobQueryProvider);
+        ref.read(jobQueryProvider.notifier).state = q.copyWith(sort: v);
+      },
+      itemBuilder: (_) => [
+        for (final v in jobSortValues)
+          CheckedPopupMenuItem<String>(
+            value: v,
+            checked: v == current,
+            child: Text(jobSortLabels[v]!),
+          ),
+      ],
+      child: Container(
+        constraints: const BoxConstraints(minHeight: Touch.min),
+        padding: const EdgeInsets.only(left: Sp.x3, right: Sp.x2),
+        decoration: BoxDecoration(
+          color: C.surface,
+          borderRadius: R.brPill,
+          border: Border.all(color: C.lineStrong),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.sort_rounded, size: 16, color: C.ink600),
+            const SizedBox(width: 6),
+            Text(
+              jobSortLabels[current] ?? jobSortLabels.values.first,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: C.ink700,
+              ),
+            ),
+            const Icon(Icons.arrow_drop_down_rounded, size: 18, color: C.ink600),
+          ],
+        ),
       ),
     );
   }

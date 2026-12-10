@@ -72,6 +72,7 @@ class ApiException implements Exception {
     required this.message,
     this.statusCode,
     this.fieldErrors = const {},
+    this.validationItems = const [],
     this.method,
     this.path,
     this.cause,
@@ -88,6 +89,14 @@ class ApiException implements Exception {
   /// Field name → message, built from the 422 body's `loc`. Attach each to its
   /// input rather than dumping them in a banner.
   final Map<String, String> fieldErrors;
+
+  /// Every 422 item with its **whole** `loc`, indices included.
+  ///
+  /// [fieldErrors] keys on the last *name* in `loc`, which is right for a flat
+  /// form and loses the one thing a list of inputs needs: which row. An apply
+  /// form's answers arrive as `["body", "answers", 2, "values", 0]`, and only
+  /// the `2` says which question the message belongs to.
+  final List<ValidationItem> validationItems;
 
   final String? method;
   final String? path;
@@ -121,12 +130,14 @@ class ApiException implements Exception {
     final status = e.response?.statusCode;
 
     ApiException build(ApiErrorKind kind, String message,
-            {Map<String, String> fields = const {}}) =>
+            {Map<String, String> fields = const {},
+            List<ValidationItem> items = const []}) =>
         ApiException(
           kind: kind,
           message: message,
           statusCode: status,
           fieldErrors: fields,
+          validationItems: items,
           method: method,
           path: path,
           cause: e,
@@ -182,6 +193,7 @@ class ApiException implements Exception {
           ApiErrorKind.validation,
           detail ?? (fields.isNotEmpty ? fields.values.first : 'Please check the form.'),
           fields: fields,
+          items: _validationItems(body),
         );
       case 429:
         return build(ApiErrorKind.tooManyRequests,
@@ -203,6 +215,27 @@ class ApiException implements Exception {
       if (s.isNotEmpty) return s;
     }
     return null;
+  }
+
+  /// The 422 body's items, `loc` kept whole and `msg` untouched.
+  static List<ValidationItem> _validationItems(Object? body) {
+    if (body is! Map) return const [];
+    final detail = body['detail'];
+    if (detail is! List) return const [];
+    final out = <ValidationItem>[];
+    for (final item in detail) {
+      if (item is! Map) continue;
+      final msg = item['msg'];
+      if (msg is! String || msg.isEmpty) continue;
+      final loc = item['loc'];
+      out.add(ValidationItem(
+        loc: loc is List
+            ? loc.whereType<Object>().where((e) => e is String || e is int).toList(growable: false)
+            : const [],
+        message: msg,
+      ));
+    }
+    return List.unmodifiable(out);
   }
 
   /// Turn the 422 body into field → message.
@@ -234,4 +267,16 @@ class ApiException implements Exception {
     }
     return out;
   }
+}
+
+/// One item of a 422 `detail` list: where, and the server's own sentence.
+class ValidationItem {
+  const ValidationItem({required this.loc, required this.message});
+
+  /// `String` and `int` parts, in the server's order.
+  final List<Object> loc;
+  final String message;
+
+  @override
+  String toString() => 'ValidationItem($loc, $message)';
 }

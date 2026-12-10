@@ -5,6 +5,12 @@
 /// plurals are the newer multi-select forms. Sending both families in one
 /// request is untested and the precedence is undocumented — MOB-B-002 asks the
 /// backend to state it. Until then this sends exactly one family.
+///
+/// The groups mirror the web's search rail: location, role level, work mode,
+/// job type, experience, salary (min **and** max, in lakhs), company, skills
+/// and freshness. Counts beside an option come from `GET /api/jobs/facets`
+/// under the filters already applied — each group counted with its own filter
+/// lifted, so the number beside an option is what ticking it would give.
 library;
 
 import 'package:flutter/material.dart';
@@ -27,6 +33,10 @@ Future<void> showJobFilterSheet(BuildContext context) {
   );
 }
 
+/// The web rail's salary choices, in lakhs a year (`Jobs.tsx`).
+const salaryFloors = <int>[3, 5, 8, 12, 20, 30];
+const salaryCeilings = <int>[5, 10, 15, 20, 30, 50, 100];
+
 class _FilterSheet extends ConsumerStatefulWidget {
   const _FilterSheet();
 
@@ -37,21 +47,30 @@ class _FilterSheet extends ConsumerStatefulWidget {
 class _FilterSheetState extends ConsumerState<_FilterSheet> {
   late JobQuery _draft;
   final _location = TextEditingController();
+  final _company = TextEditingController();
+  final _skill = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _draft = ref.read(jobQueryProvider);
+    _company.text = _draft.company ?? '';
   }
 
   @override
   void dispose() {
     _location.dispose();
+    _company.dispose();
+    _skill.dispose();
     super.dispose();
   }
 
   void _apply() {
-    ref.read(jobQueryProvider.notifier).state = _draft;
+    // The company box applies with the rest; a name typed and not submitted
+    // still counts, as it would on the web after pressing its Apply.
+    final company = _company.text.trim();
+    ref.read(jobQueryProvider.notifier).state =
+        _draft.copyWith(company: company.isEmpty ? null : company);
     Navigator.of(context).pop();
   }
 
@@ -59,6 +78,8 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
     setState(() {
       _draft = _draft.copyWith(clearFilters: true);
       _location.clear();
+      _company.clear();
+      _skill.clear();
     });
   }
 
@@ -68,13 +89,38 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
     set(next);
   }
 
+  void _addLocation(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return;
+    setState(() {
+      _draft = _draft.copyWith(locations: {..._draft.locations, v}.toList());
+      _location.clear();
+    });
+  }
+
+  void _addSkill(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return;
+    setState(() {
+      if (!_draft.skills.contains(v)) {
+        _draft = _draft.copyWith(skills: [..._draft.skills, v]);
+      }
+      _skill.clear();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    // Counts are a help, not the filter: while they load, or if they fail,
+    // the options are still there to tick — just without numbers.
+    final facets = ref.watch(jobFacetsProvider).valueOrNull;
+
+    final hasDraftFilters = _draft.hasFilters || _company.text.trim().isNotEmpty;
 
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.82,
+      initialChildSize: 0.86,
       maxChildSize: 0.94,
       builder: (context, scrollController) => Column(
         children: [
@@ -87,7 +133,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                 Expanded(
                   child: Text('Filters', style: Theme.of(context).textTheme.titleLarge),
                 ),
-                if (_draft.hasFilters)
+                if (hasDraftFilters)
                   TextButton(onPressed: _clear, child: const Text('Clear all')),
               ],
             ),
@@ -118,15 +164,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                             ref.read(jobsRepositoryProvider).suggestLocations(term),
                         // Submit is never swallowed: whatever was typed is
                         // added, chosen from the list or not.
-                        onSubmitted: (value) {
-                          if (value.isEmpty) return;
-                          setState(() {
-                            _draft = _draft.copyWith(
-                              locations: {..._draft.locations, value}.toList(),
-                            );
-                            _location.clear();
-                          });
-                        },
+                        onSubmitted: _addLocation,
                       ),
                       if (_draft.locations.isNotEmpty) ...[
                         const SizedBox(height: Sp.x3),
@@ -147,7 +185,43 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                           ],
                         ),
                       ],
+                      // The busiest places under the current search, one tap
+                      // each — the web rail's location facet.
+                      if (facets != null &&
+                          facets.location.keys.any((l) => !_draft.locations.contains(l))) ...[
+                        const SizedBox(height: Sp.x3),
+                        Text('Popular', style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(height: Sp.x2),
+                        Wrap(
+                          spacing: Sp.x2,
+                          runSpacing: Sp.x2,
+                          children: [
+                            for (final e in facets.location.entries)
+                              if (!_draft.locations.contains(e.key))
+                                ActionChip(
+                                  label: Text('${e.key} (${e.value})'),
+                                  onPressed: () => _addLocation(e.key),
+                                ),
+                          ],
+                        ),
+                      ],
                     ],
+                  ),
+                ),
+
+                _Group(
+                  title: 'Role level',
+                  child: _Choices(
+                    values: skillLevelValues,
+                    labels: skillLevelLabels,
+                    selected: _draft.skillLevels,
+                    counts: facets?.track,
+                    onToggle: (v) => _toggle(
+                      _draft.skillLevels,
+                      v,
+                      (next) =>
+                          setState(() => _draft = _draft.copyWith(skillLevels: next)),
+                    ),
                   ),
                 ),
 
@@ -157,6 +231,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                     values: workModeValues,
                     labels: workModeLabels,
                     selected: _draft.workModes,
+                    counts: facets?.workMode,
                     onToggle: (v) => _toggle(
                       _draft.workModes,
                       v,
@@ -173,25 +248,11 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                     values: jobTypeValues,
                     labels: jobTypeLabels,
                     selected: _draft.jobTypes,
+                    counts: facets?.jobType,
                     onToggle: (v) => _toggle(
                       _draft.jobTypes,
                       v,
                       (next) => setState(() => _draft = _draft.copyWith(jobTypes: next)),
-                    ),
-                  ),
-                ),
-
-                _Group(
-                  title: 'Track',
-                  child: _Choices(
-                    values: skillLevelValues,
-                    labels: skillLevelLabels,
-                    selected: _draft.skillLevels,
-                    onToggle: (v) => _toggle(
-                      _draft.skillLevels,
-                      v,
-                      (next) =>
-                          setState(() => _draft = _draft.copyWith(skillLevels: next)),
                     ),
                   ),
                 ),
@@ -223,23 +284,95 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                 ),
 
                 _Group(
-                  title: 'Minimum salary',
-                  subtitle: _draft.minSalary == null
-                      ? 'Any'
-                      : '${inrLakhs(_draft.minSalary)} and above',
-                  child: Slider(
-                    value: (_draft.minSalary ?? 0) / 100000,
-                    min: 0,
-                    max: 50,
-                    divisions: 50,
-                    label: _draft.minSalary == null
-                        ? 'Any'
-                        : inrLakhs(_draft.minSalary),
-                    onChanged: (v) => setState(() {
-                      _draft = _draft.copyWith(
-                        minSalary: v <= 0 ? null : v * 100000,
-                      );
-                    }),
+                  title: 'Salary',
+                  subtitle: 'Lakhs a year. Jobs that do not publish a salary are '
+                      'not matched by either end.',
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _SalaryPicker(
+                          key: const ValueKey('salary-min'),
+                          label: 'Minimum',
+                          anyLabel: 'Any',
+                          options: salaryFloors,
+                          optionLabel: (l) => '$l+ lakhs',
+                          value: _draft.minSalary,
+                          onChanged: (v) =>
+                              setState(() => _draft = _draft.copyWith(minSalary: v)),
+                        ),
+                      ),
+                      const SizedBox(width: Sp.x3),
+                      Expanded(
+                        child: _SalaryPicker(
+                          key: const ValueKey('salary-max'),
+                          label: 'Maximum',
+                          anyLabel: 'Any',
+                          options: salaryCeilings,
+                          optionLabel: (l) => 'Up to $l lakhs',
+                          value: _draft.maxSalary,
+                          onChanged: (v) =>
+                              setState(() => _draft = _draft.copyWith(maxSalary: v)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                _Group(
+                  title: 'Company',
+                  child: TextField(
+                    key: const ValueKey('filter-company'),
+                    controller: _company,
+                    textInputAction: TextInputAction.done,
+                    textCapitalization: TextCapitalization.words,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      hintText: 'e.g. Infosys',
+                      prefixIcon: Icon(Icons.business_rounded, size: 20),
+                    ),
+                  ),
+                ),
+
+                _Group(
+                  title: 'Skills',
+                  subtitle: 'Every skill added has to be on the job.',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        key: const ValueKey('filter-skill'),
+                        controller: _skill,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: _addSkill,
+                        decoration: InputDecoration(
+                          hintText: 'e.g. Kubernetes',
+                          prefixIcon: const Icon(Icons.bolt_rounded, size: 20),
+                          suffixIcon: IconButton(
+                            tooltip: 'Add skill',
+                            icon: const Icon(Icons.add_rounded),
+                            onPressed: () => _addSkill(_skill.text),
+                          ),
+                        ),
+                      ),
+                      if (_draft.skills.isNotEmpty) ...[
+                        const SizedBox(height: Sp.x3),
+                        Wrap(
+                          spacing: Sp.x2,
+                          runSpacing: Sp.x2,
+                          children: [
+                            for (final s in _draft.skills)
+                              InputChip(
+                                label: Text(s),
+                                onDeleted: () => setState(() {
+                                  _draft = _draft.copyWith(
+                                    skills: _draft.skills.where((x) => x != s).toList(),
+                                  );
+                                }),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
                 ),
 
@@ -259,21 +392,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                           label: Text(option.$2),
                           selected: _draft.postedWithin == option.$1,
                           onSelected: (on) => setState(() {
-                            _draft = JobQuery(
-                              q: _draft.q,
-                              locations: _draft.locations,
-                              workModes: _draft.workModes,
-                              jobTypes: _draft.jobTypes,
-                              skillLevels: _draft.skillLevels,
-                              skills: _draft.skills,
-                              companyIds: _draft.companyIds,
-                              expMin: _draft.expMin,
-                              expMax: _draft.expMax,
-                              minSalary: _draft.minSalary,
-                              maxSalary: _draft.maxSalary,
-                              postedWithin: on ? option.$1 : null,
-                              sort: _draft.sort,
-                            );
+                            _draft = _draft.copyWith(postedWithin: on ? option.$1 : null);
                           }),
                         ),
                     ],
@@ -299,11 +418,13 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
 /// Each filter group's own colour and icon — the order the sheet lists them.
 const _groupStyle = <String, ({IconData icon, int tone})>{
   'Location': (icon: Icons.place_rounded, tone: 7),
+  'Role level': (icon: Icons.route_rounded, tone: 4),
   'Work mode': (icon: Icons.apartment_rounded, tone: 3),
   'Employment type': (icon: Icons.badge_rounded, tone: 2),
-  'Track': (icon: Icons.route_rounded, tone: 4),
   'Experience': (icon: Icons.workspace_premium_rounded, tone: 1),
-  'Minimum salary': (icon: Icons.payments_rounded, tone: 6),
+  'Salary': (icon: Icons.payments_rounded, tone: 6),
+  'Company': (icon: Icons.business_rounded, tone: 3),
+  'Skills': (icon: Icons.bolt_rounded, tone: 2),
   'Posted within': (icon: Icons.schedule_rounded, tone: 5),
 };
 
@@ -346,18 +467,25 @@ class _Group extends StatelessWidget {
   }
 }
 
+/// Multi-select chips, with the facet count beside each when there is one.
 class _Choices extends StatelessWidget {
   const _Choices({
     required this.values,
     required this.labels,
     required this.selected,
     required this.onToggle,
+    this.counts,
   });
 
   final List<String> values;
   final Map<String, String> labels;
   final List<String> selected;
   final ValueChanged<String> onToggle;
+
+  /// Null while the counts are loading or unavailable — then no number is
+  /// shown at all, rather than a zero that is not true. Once loaded, an option
+  /// absent from the map has nothing live under the current search.
+  final Map<String, int>? counts;
 
   @override
   Widget build(BuildContext context) {
@@ -367,7 +495,7 @@ class _Choices extends StatelessWidget {
       children: [
         for (final v in values)
           FilterChip(
-            label: Text(labelFor(labels, v)),
+            label: Text(choiceLabel(labelFor(labels, v), counts, v)),
             selected: selected.contains(v),
             onSelected: (_) => onToggle(v),
             showCheckmark: false,
@@ -379,6 +507,49 @@ class _Choices extends StatelessWidget {
             side: BorderSide(color: selected.contains(v) ? C.brand500 : C.lineStrong),
           ),
       ],
+    );
+  }
+}
+
+/// "Remote (14)" — or just "Remote" when there are no counts to show.
+String choiceLabel(String label, Map<String, int>? counts, String value) =>
+    counts == null ? label : '$label (${counts[value] ?? 0})';
+
+/// A min or max salary, in lakhs.
+class _SalaryPicker extends StatelessWidget {
+  const _SalaryPicker({
+    super.key,
+    required this.label,
+    required this.anyLabel,
+    required this.options,
+    required this.optionLabel,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String anyLabel;
+  final List<int> options;
+  final String Function(int) optionLabel;
+  final double? value;
+  final ValueChanged<double?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    // A value that is not one of the options (an older search) is still
+    // shown, rather than silently reading as "Any".
+    final current = value?.round();
+    final items = {...options, ?current}.toList()..sort();
+    return DropdownButtonFormField<int?>(
+      initialValue: current,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        DropdownMenuItem<int?>(value: null, child: Text(anyLabel)),
+        for (final l in items)
+          DropdownMenuItem<int?>(value: l, child: Text(optionLabel(l))),
+      ],
+      onChanged: (v) => onChanged(v?.toDouble()),
     );
   }
 }

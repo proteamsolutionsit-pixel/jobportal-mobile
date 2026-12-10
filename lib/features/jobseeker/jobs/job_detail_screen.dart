@@ -2,11 +2,9 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/config/environment.dart';
 import '../../../core/constants/enums.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
@@ -19,8 +17,10 @@ import '../../../routing/router.dart';
 import '../applications/applications_controller.dart';
 import '../authentication/auth_controller.dart';
 import '../saved_jobs/saved_controller.dart';
+import 'apply_sheet.dart';
 import 'job_card.dart';
 import 'jobs_controller.dart';
+import 'share_job.dart';
 
 class JobDetailScreen extends ConsumerWidget {
   const JobDetailScreen({super.key, required this.jobId});
@@ -34,16 +34,19 @@ class JobDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Job details'),
         actions: [
-          IconButton(
-            tooltip: 'Copy link',
-            // The web job page lives on the same origin as the API. This used
-            // to say "Link copied" and copy nothing.
-            onPressed: () async {
-              final base = Env.apiBaseUrl.replaceAll(RegExp(r'/+$'), '');
-              await Clipboard.setData(ClipboardData(text: '$base/jobs/$jobId'));
-              if (context.mounted) showSnack(context, 'Job link copied.');
-            },
-            icon: const Icon(Icons.link_rounded, size: 22),
+          // Offered only for a live posting — the same rule the web's share
+          // panel and the promo-image endpoint apply: a link to a closed or
+          // paused job would 404 for whoever receives it.
+          ...job.maybeWhen(
+            data: (j) => [
+              if (j.status == 'active')
+                IconButton(
+                  tooltip: 'Share',
+                  onPressed: () => showShareJobSheet(context, job: j),
+                  icon: const Icon(Icons.share_rounded, size: 22),
+                ),
+            ],
+            orElse: () => const <Widget>[],
           ),
         ],
       ),
@@ -457,29 +460,28 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
       return;
     }
 
-    final coverLetter = await _askForCoverLetter(context);
-    if (coverLetter == null || !mounted) return;
-
+    // The sheet asks the employer's screening questions, takes the optional
+    // note and sends the application itself, so a refused answer is shown
+    // under its question with everything typed still on screen.
     setState(() => _applying = true);
-    try {
-      await ref.read(jobsRepositoryProvider).apply(
-            widget.job.id,
-            coverLetter: coverLetter.isEmpty ? null : coverLetter,
-          );
-      ref.invalidate(jobStateProvider(widget.job.id));
-      ref.invalidate(applicationsProvider);
-      if (!mounted) return;
-      showSnack(context, 'Application sent.');
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      // A 409 here is "you have already applied" — a rule refusing, not a
-      // failure to retry.
-      showSnack(context, e.message, bad: true);
-      if (e.kind == ApiErrorKind.conflict) {
+    final outcome = await showApplySheet(context, job: widget.job);
+    if (!mounted) return;
+    setState(() => _applying = false);
+
+    switch (outcome) {
+      case null:
+        return; // Backed out; nothing was sent.
+      case Applied():
         ref.invalidate(jobStateProvider(widget.job.id));
-      }
-    } finally {
-      if (mounted) setState(() => _applying = false);
+        ref.invalidate(applicationsProvider);
+        showSnack(context, 'Application sent.');
+      case ApplyRefused(:final error):
+        // A 409 here is "you have already applied" — a rule refusing, not a
+        // failure to retry.
+        showSnack(context, error.message, bad: true);
+        if (error.kind == ApiErrorKind.conflict) {
+          ref.invalidate(jobStateProvider(widget.job.id));
+        }
     }
   }
 
@@ -608,58 +610,4 @@ class _Disabled extends StatelessWidget {
       ),
     );
   }
-}
-
-/// An optional cover letter. Returns null if the reader backed out.
-Future<String?> _askForCoverLetter(BuildContext context) async {
-  final controller = TextEditingController();
-
-  final result = await showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    builder: (context) => Padding(
-      padding: EdgeInsets.only(
-        left: Sp.x4,
-        right: Sp.x4,
-        top: Sp.x2,
-        bottom: MediaQuery.of(context).viewInsets.bottom + Sp.x4,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Add a note', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: Sp.x2),
-          Text(
-            'Optional. A short line about why you are a good fit.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: Sp.x4),
-          TextField(
-            controller: controller,
-            maxLines: 5,
-            maxLength: 1500,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              hintText: 'Dear hiring team, …',
-            ),
-          ),
-          const SizedBox(height: Sp.x2),
-          PrimaryButton(
-            label: 'Send application',
-            cta: true,
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-          ),
-          const SizedBox(height: Sp.x2),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(''),
-            child: const Text('Apply without a note'),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  controller.dispose();
-  return result;
 }

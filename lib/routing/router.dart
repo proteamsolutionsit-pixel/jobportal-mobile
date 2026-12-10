@@ -309,9 +309,9 @@ String? routeForAssistantLink(String? link) {
 /// Jobs tab opens on the same results the answer counted.
 ///
 /// The parameter names are the portal's (`assistant.py::jobs_url`). Two are
-/// left out on purpose: `track` has no filter in this app, and `min_salary`
-/// carries no unit in the link — a lakh-for-rupee guess would quietly empty the
-/// list, which is worse than a broader one.
+/// not carried yet: `track` (the Role level filter, `skill_levels`) and
+/// `min_salary`, whose unit the link does not state — a lakh-for-rupee guess
+/// would quietly empty the list, which is worse than a broader one.
 JobQuery? jobQueryForAssistantLink(String? link) {
   if (link == null || link.contains('://')) return null;
   final uri = Uri.tryParse(link.startsWith('/') ? link : '/$link');
