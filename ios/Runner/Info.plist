@@ -47,6 +47,8 @@
 	<string>JobPortal uses your camera so you can take a profile photograph for recruiters to see.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>JobPortal needs access to your photos so you can choose a profile photograph.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>JobPortal saves a job's picture to your photos when you choose Save Image while sharing it.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

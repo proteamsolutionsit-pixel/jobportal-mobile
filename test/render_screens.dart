@@ -191,7 +191,11 @@ void main() {
             ],
             'total': 141, 'page': 1, 'per_page': 20, 'total_capped': false,
           }))
-      ..onGet('/api/jobs/facets', (s) => s.reply(200, {}))
+      ..onGet('/api/jobs/facets', (s) => s.reply(200, {
+            'track': {'experienced': 3, 'fresher': 1}, 'work_mode': {'onsite': 2, 'hybrid': 1, 'remote': 1},
+            'job_type': {'full_time': 4}, 'location': {'Bengaluru': 2, 'Pune': 1, 'Chennai': 1},
+          }))
+      ..onGet('/api/jobs/1/questions', (s) => s.reply(200, []))
       ..onGet('/api/jobs/1', (s) => s.reply(200, _job(1, 'HR Executive', 'Accenture', 'Bengaluru')))
       ..onGet('/api/jobs/1/state', (s) => s.reply(200, {'job_id': 1, 'has_applied': false, 'is_saved': true}))
       ..onGet('/api/jobs/1/similar', (s) => s.reply(200, [

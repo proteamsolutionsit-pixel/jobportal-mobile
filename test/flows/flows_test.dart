@@ -552,6 +552,7 @@ void main() {
           (s) => s.reply(200, {'job_id': 41, 'has_applied': false, 'is_saved': false}),
         )
         ..onGet('/api/jobs/41/similar', (s) => s.reply(200, {'items': []}))
+        ..onGet('/api/jobs/41/questions', (s) => s.reply(200, []))
         ..onPost(
           '/api/jobs/41/apply',
           (s) => s.reply(201, {
@@ -590,6 +591,7 @@ void main() {
           (s) => s.reply(200, {'job_id': 41, 'has_applied': false, 'is_saved': false}),
         )
         ..onGet('/api/jobs/41/similar', (s) => s.reply(200, {'items': []}))
+        ..onGet('/api/jobs/41/questions', (s) => s.reply(200, []))
         ..onPost(
           '/api/jobs/41/apply',
           (s) => s.reply(409, {'detail': 'You have already applied to this job.'}),
@@ -604,6 +606,177 @@ void main() {
       await settle(tester);
 
       expect(find.text('You have already applied to this job.'), findsOneWidget);
+    });
+
+    // --- screening questions ----------------------------------------------
+    //
+    // A posting with a required question refused every application the app
+    // sent, because the apply sheet only ever sent the note.
+
+    const screening = [
+      {
+        'id': 5,
+        'prompt': 'Do you have a two-wheeler?',
+        'answer_type': 'yes_no',
+        'is_required': true,
+        'options': <String>[],
+      },
+      {
+        'id': 6,
+        'prompt': 'Preferred shift',
+        'answer_type': 'single_choice',
+        'is_required': false,
+        'options': ['Day', 'Night'],
+      },
+      {
+        'id': 7,
+        'prompt': 'Notice period in days',
+        'answer_type': 'number',
+        'is_required': false,
+        'options': <String>[],
+      },
+    ];
+
+    /// Open job 41 and its apply sheet; returns every request sent.
+    Future<List<RequestOptions>> openApply(
+      WidgetTester tester,
+      Harness h, {
+      required int applyStatus,
+      required Object applyBody,
+    }) async {
+      final sent = <RequestOptions>[];
+      h.client.raw.interceptors.add(InterceptorsWrapper(onRequest: (o, handler) {
+        sent.add(o);
+        handler.next(o);
+      }));
+      h.adapter
+        ..onGet('/api/jobs/41', (s) => s.reply(200, _job()))
+        ..onGet(
+          '/api/jobs/41/state',
+          (s) => s.reply(200, {'job_id': 41, 'has_applied': false, 'is_saved': false}),
+        )
+        ..onGet('/api/jobs/41/similar', (s) => s.reply(200, {'items': []}))
+        ..onGet('/api/jobs/41/questions', (s) => s.reply(200, screening))
+        ..onPost('/api/jobs/41/apply', (s) => s.reply(applyStatus, applyBody));
+
+      await scrollHomeTo(tester, find.text('Senior Accountant'));
+      await tester.tap(find.text('Senior Accountant').first);
+      await settle(tester);
+      await tester.tap(find.text('Apply now'));
+      await settle(tester);
+      return sent;
+    }
+
+    const applied = {
+      'id': 9,
+      'job_id': 41,
+      'status': 'applied',
+      'applied_at': '2026-08-31T10:00:00',
+    };
+
+    testWidgets('the apply sheet asks the questions, marking the required one',
+        (tester) async {
+      final h = await signedIn(tester);
+      await openApply(tester, h, applyStatus: 201, applyBody: applied);
+
+      expect(find.text('A few questions from the employer'), findsOneWidget);
+      expect(find.textContaining('Do you have a two-wheeler?'), findsOneWidget);
+      expect(find.text('Night'), findsOneWidget);
+      expect(find.textContaining('Notice period in days'), findsOneWidget);
+    });
+
+    testWidgets('a required question left empty blocks the send', (tester) async {
+      final h = await signedIn(tester);
+      final sent = await openApply(tester, h, applyStatus: 201, applyBody: applied);
+
+      await tester.tap(find.text('Send application'));
+      await settle(tester);
+
+      expect(find.byKey(const ValueKey('question-error-5')), findsOneWidget);
+      expect(find.text('This question has to be answered.'), findsOneWidget);
+      expect(sent.where((o) => o.path.endsWith('/apply')), isEmpty);
+    });
+
+    testWidgets('the answers go with the application, one per question',
+        (tester) async {
+      final h = await signedIn(tester);
+      final sent = await openApply(tester, h, applyStatus: 201, applyBody: applied);
+
+      await tester.tap(find.text('Yes'));
+      await tester.tap(find.text('Night'));
+      await settle(tester, 3);
+      await tester.enterText(find.byType(TextField).first, '30');
+      await settle(tester, 3);
+      await tester.ensureVisible(find.text('Send application'));
+      await tester.tap(find.text('Send application'));
+      await settle(tester);
+
+      expect(find.text('Application sent.'), findsOneWidget);
+      final apply = sent.singleWhere((o) => o.path.endsWith('/apply'));
+      expect(apply.data, {
+        'answers': [
+          {'question_id': 5, 'values': ['yes']},
+          {'question_id': 6, 'values': ['Night']},
+          {'question_id': 7, 'values': ['30']},
+        ],
+      });
+    });
+
+    testWidgets("the server's refusal lands under the question it names",
+        (tester) async {
+      final h = await signedIn(tester);
+      final sent = await openApply(
+        tester,
+        h,
+        applyStatus: 422,
+        applyBody: {'detail': 'Notice period in days — enter a number.'},
+      );
+
+      await tester.tap(find.text('Yes'));
+      await settle(tester, 3);
+      await tester.enterText(find.byType(TextField).first, '3.');
+      await tester.ensureVisible(find.text('Send application'));
+      await tester.tap(find.text('Send application'));
+      await settle(tester);
+
+      final error = find.byKey(const ValueKey('question-error-7'));
+      expect(error, findsOneWidget);
+      expect(
+        (tester.widget(error) as Text).data,
+        'Notice period in days — enter a number.',
+      );
+      // Still open, with the answers on screen, and sent exactly once.
+      expect(find.text('Send application'), findsOneWidget);
+      expect(sent.where((o) => o.path.endsWith('/apply')), hasLength(1));
+    });
+
+    testWidgets('a 422 with loc is attached by the answer index', (tester) async {
+      final h = await signedIn(tester);
+      await openApply(
+        tester,
+        h,
+        applyStatus: 422,
+        applyBody: {
+          'detail': [
+            {
+              'loc': ['body', 'answers', 1, 'values', 0],
+              'msg': 'Keep this under 500 characters.',
+              'type': 'string_too_long',
+            },
+          ],
+        },
+      );
+
+      await tester.tap(find.text('Yes'));
+      await tester.tap(find.text('Day'));
+      await settle(tester, 3);
+      await tester.ensureVisible(find.text('Send application'));
+      await tester.tap(find.text('Send application'));
+      await settle(tester);
+
+      final error = find.byKey(const ValueKey('question-error-6'));
+      expect(error, findsOneWidget);
+      expect((tester.widget(error) as Text).data, 'Keep this under 500 characters.');
     });
   });
 
@@ -1081,6 +1254,114 @@ void main() {
       await tester.tap(find.byTooltip('Clear'));
       await settle(tester);
       expect(sent.last, isNull); // no q at all: the unfiltered listing
+    });
+  });
+
+  group('search sort and filters', () {
+    /// Every /api/jobs query the app sends, in order.
+    Future<(Harness, List<Map<String, dynamic>>)> onJobs(WidgetTester tester) async {
+      final h = Harness()..stubCommon();
+      await h.signIn();
+      final sent = <Map<String, dynamic>>[];
+      h.dio.interceptors.add(InterceptorsWrapper(onRequest: (o, handler) {
+        if (o.path.endsWith('/api/jobs')) sent.add(Map.of(o.queryParameters));
+        handler.next(o);
+      }));
+      h.adapter
+        ..onGet('/api/jobs', (s) => s.reply(200, {
+              'items': [_job()], 'total': 1, 'page': 1, 'per_page': 20,
+            }))
+        ..onGet('/api/jobs/facets', (s) => s.reply(200, {
+              'track': {'experienced': 2, 'unskilled': 1},
+              'work_mode': {'onsite': 3},
+              'job_type': {'full_time': 3},
+              'location': {'Bengaluru': 1, 'Chennai': 1},
+            }))
+        ..onGet('/api/suggest/titles', (s) => s.reply(200, {'items': []}));
+      await tester.pumpWidget(h.app);
+      await settle(tester);
+      await tester.tap(find.text('Jobs'));
+      await settle(tester);
+      return (h, sent);
+    }
+
+    Finder sheetScrollable() => find
+        .descendant(
+          of: find.byType(DraggableScrollableSheet),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+
+    testWidgets('sort is offered and sent', (tester) async {
+      final (_, sent) = await onJobs(tester);
+      expect(find.text('Most recent'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Sort by'));
+      await settle(tester);
+      await tester.tap(find.text('Highest salary').last);
+      await settle(tester);
+
+      expect(sent.last['sort'], 'salary');
+      expect(find.text('Highest salary'), findsOneWidget);
+    });
+
+    testWidgets('the filter sheet shows the facet counts', (tester) async {
+      await onJobs(tester);
+      await tester.tap(find.byIcon(Icons.tune_rounded).first);
+      await settle(tester);
+
+      expect(find.text('Role level'), findsOneWidget);
+      expect(find.text('Experienced (2)'), findsOneWidget);
+      // Absent from the facet: nothing live under the current search.
+      expect(find.text('Fresher (0)'), findsOneWidget);
+      expect(find.text('Bengaluru (1)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('On-site (3)'),
+        200,
+        scrollable: sheetScrollable(),
+      );
+      expect(find.text('On-site (3)'), findsOneWidget);
+    });
+
+    testWidgets('role level, salary max, company and skills reach the query',
+        (tester) async {
+      final (_, sent) = await onJobs(tester);
+      await tester.tap(find.byIcon(Icons.tune_rounded).first);
+      await settle(tester);
+
+      await tester.tap(find.text('Unskilled (1)'));
+      await settle(tester, 3);
+
+      final max = find.byKey(const ValueKey('salary-max'));
+      await tester.scrollUntilVisible(max, 200, scrollable: sheetScrollable());
+      await tester.ensureVisible(max);
+      await settle(tester, 3);
+      await tester.tap(max);
+      await settle(tester);
+      await tester.tap(find.text('Up to 10 lakhs').last);
+      await settle(tester);
+
+      final company = find.byKey(const ValueKey('filter-company'));
+      await tester.scrollUntilVisible(company, 200, scrollable: sheetScrollable());
+      await tester.enterText(company, 'Infosys');
+      await settle(tester, 3);
+
+      final skill = find.byKey(const ValueKey('filter-skill'));
+      await tester.scrollUntilVisible(skill, 200, scrollable: sheetScrollable());
+      await tester.enterText(skill, 'Kubernetes');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester, 3);
+
+      await tester.tap(find.text('Show results'));
+      await settle(tester);
+
+      final q = sent.last;
+      expect(q['skill_levels'], ['unskilled']);
+      // Lakhs, the route's unit — not rupees, which it refuses above 10,000.
+      expect(q['max_salary'], 10);
+      expect(q.containsKey('min_salary'), isFalse);
+      expect(q['company'], 'Infosys');
+      expect(q['skills'], ['Kubernetes']);
     });
   });
 }

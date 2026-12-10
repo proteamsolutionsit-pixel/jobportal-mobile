@@ -4,6 +4,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
+import '../../../data/models/facets.dart';
 import '../../../data/models/models.dart';
 import '../../../data/repositories/jobs_repository.dart';
 
@@ -111,6 +112,14 @@ final jobSearchProvider =
     AsyncNotifierProvider.autoDispose<JobSearchController, JobsPage>(
   JobSearchController.new,
 );
+
+/// Counts for the filter sheet's options, under the filters already applied.
+///
+/// Watched by the sheet only, so a search costs no facet request until the
+/// reader opens the filters.
+final jobFacetsProvider = FutureProvider.autoDispose<JobFacets>((ref) {
+  return ref.watch(jobsRepositoryProvider).facets(ref.watch(jobQueryProvider));
+});
 
 /// The home rail — curated, so it reads `/api/home/jobs`.
 final homeJobsProvider = FutureProvider.autoDispose<List<JobOut>>((ref) {
