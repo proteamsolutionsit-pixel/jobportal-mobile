@@ -86,9 +86,20 @@ const _publicPaths = {
   Routes.forgotPassword,
 };
 
-bool _isPublic(String location) {
+bool _isPublic(String location) => isPublicLocation(location);
+
+/// Whether a signed-out reader may stay on [location].
+///
+/// Employers are public for the same reason jobs are: `GET /api/companies` and
+/// `GET /api/companies/{id}` take no session at all (`app/api/companies.py`),
+/// so sending a signed-out reader to sign in before showing them who is hiring
+/// refused something the server gives away.
+bool isPublicLocation(String location) {
   if (_publicPaths.contains(location)) return true;
-  return location == Routes.jobs || location.startsWith('${Routes.jobs}/');
+  for (final root in const [Routes.jobs, Routes.companies]) {
+    if (location == root || location.startsWith('$root/')) return true;
+  }
+  return false;
 }
 
 final routerProvider = Provider<GoRouter>((ref) {

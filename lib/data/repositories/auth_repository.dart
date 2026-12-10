@@ -27,6 +27,11 @@ class AuthRepository {
     required String password,
     String? passwordConfirm,
     String? phone,
+    bool? isFresher,
+    int? experienceYears,
+    int? experienceMonths,
+    required bool acceptTerms,
+    bool marketingOptIn = false,
   }) async {
     final json = await _api.post<Map<String, dynamic>>(
       '/api/auth/register',
@@ -37,6 +42,19 @@ class AuthRepository {
         'password_confirm': ?passwordConfirm,
         'role': 'seeker',
         if (phone != null && phone.isNotEmpty) 'phone': phone,
+        // Fresher or experienced is a QUESTION, not a number: null until it is
+        // answered. The figures only travel with "experienced" — a fresher is
+        // recorded as 0/0 by the server itself.
+        'is_fresher': isFresher,
+        'experience_years': isFresher == false ? experienceYears : null,
+        'experience_months': isFresher == false ? experienceMonths : null,
+        // REQUIRED by the server, which refuses with
+        // "accept_terms: Please accept the terms and conditions." when it is
+        // absent or false. Sent as the person's own answer, never defaulted.
+        'accept_terms': acceptTerms,
+        // Optional and separate from the terms: bundled into them it would not
+        // be freely given consent under the DPDP Act.
+        'marketing_opt_in': marketingOptIn,
       },
     );
     return UserOut.decode(json);

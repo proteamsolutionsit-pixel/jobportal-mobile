@@ -168,11 +168,28 @@ class ApiException implements Exception {
     }
 
     final body = e.response?.data;
-    final detail = _detail(body);
+    var detail = _detail(body);
+
+    // A router's own refusal names its field the way CI3's form_error() did:
+    // "accept_terms: Please accept the terms and conditions.",
+    // "current_password: That is not your current password.". The web client
+    // splits it the same way (`fieldErrorsFrom` in frontend/src/lib/api.ts) so
+    // the sentence lands under the input it is about — and the bare sentence,
+    // without the column name, is what a person reads.
+    var prefixed = const <String, String>{};
+    if (detail != null) {
+      final m = _namedField.firstMatch(detail);
+      if (m != null) {
+        prefixed = {m.group(1)!: m.group(2)!.trim()};
+        detail = m.group(2)!.trim();
+      }
+    }
+    ApiException withFields(ApiErrorKind kind, String message) =>
+        build(kind, message, fields: prefixed);
 
     switch (status) {
       case 400:
-        return build(ApiErrorKind.badRequest, detail ?? 'That request could not be processed.');
+        return withFields(ApiErrorKind.badRequest, detail ?? 'That request could not be processed.');
       case 401:
         // Deliberately one sentence for every cause. The server answers an
         // unknown address and a wrong password with an identical 401 so the
@@ -181,14 +198,15 @@ class ApiException implements Exception {
         return build(ApiErrorKind.unauthorised,
             detail ?? 'Your session has ended. Please sign in again.');
       case 403:
-        return build(ApiErrorKind.forbidden,
+        return withFields(ApiErrorKind.forbidden,
             detail ?? 'That action was refused. Please try again.');
       case 404:
         return build(ApiErrorKind.notFound, detail ?? 'That could not be found.');
       case 409:
-        return build(ApiErrorKind.conflict, detail ?? 'That is no longer possible.');
+        return withFields(ApiErrorKind.conflict, detail ?? 'That is no longer possible.');
       case 422:
-        final fields = _fieldErrors(body);
+        final listed = _fieldErrors(body);
+        final fields = listed.isNotEmpty ? listed : prefixed;
         return build(
           ApiErrorKind.validation,
           detail ?? (fields.isNotEmpty ? fields.values.first : 'Please check the form.'),
@@ -206,6 +224,10 @@ class ApiException implements Exception {
     }
     return build(ApiErrorKind.unknown, detail ?? 'Something went wrong.');
   }
+
+  /// `"field_name: Sentence."` — lower-case snake_case only, so an ordinary
+  /// sentence that happens to contain a colon is never mistaken for one.
+  static final _namedField = RegExp(r'^([a-z_][a-z0-9_]*): (.+)$', dotAll: true);
 
   /// FastAPI's `{"detail": "..."}`. When `detail` is a list it is the validation
   /// shape and is handled by [_fieldErrors] instead.

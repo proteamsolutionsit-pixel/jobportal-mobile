@@ -18,7 +18,28 @@ class AuthUnknown extends AuthState {
 }
 
 class SignedOut extends AuthState {
-  const SignedOut();
+  const SignedOut({this.notice});
+
+  /// Why the session ended, when the sign-in screen has something to say about
+  /// it — today only [notASeekerMessage]. Null for an ordinary sign-out.
+  final String? notice;
+}
+
+/// What a recruiter, admin or agency account is told when it signs in here.
+///
+/// One sentence and where to go instead. The account is real and the password
+/// was right; it is simply the wrong app, and saying "invalid credentials"
+/// would send them hunting for a password problem they do not have.
+const notASeekerMessage =
+    'This app is for job seekers. Recruiters and employers can sign in at '
+    'jobsflood.com.';
+
+/// Thrown by every sign-in path when the account is not a seeker's, AFTER the
+/// server session has been ended. An [ApiException] so every screen that
+/// already shows `e.message` for a refused sign-in shows this one too.
+class NotASeekerException extends ApiException {
+  const NotASeekerException()
+      : super(kind: ApiErrorKind.forbidden, message: notASeekerMessage);
 }
 
 class SignedIn extends AuthState {
@@ -55,10 +76,11 @@ class AuthController extends Notifier<AuthState> {
       return;
     }
     try {
-      state = SignedIn(await ref.read(authRepositoryProvider).me());
-    } on ApiException {
+      await _accept(await ref.read(authRepositoryProvider).me());
+    } on ApiException catch (e) {
       // Including the 401, which the client has already used to clear the jar.
-      state = const SignedOut();
+      // A rejected non-seeker has already been given its notice by _accept.
+      if (e is! NotASeekerException) state = const SignedOut();
     }
   }
 
@@ -67,8 +89,7 @@ class AuthController extends Notifier<AuthState> {
           email: email,
           password: password,
         );
-    state = SignedIn(user);
-    return user;
+    return _accept(user);
   }
 
   /// Sign in with Google.
@@ -79,8 +100,7 @@ class AuthController extends Notifier<AuthState> {
   Future<UserOut> loginWithGoogle(String idToken) async {
     final user =
         await ref.read(authRepositoryProvider).loginWithGoogle(idToken);
-    state = SignedIn(user);
-    return user;
+    return _accept(user, google: true);
   }
 
   Future<UserOut> verifyLoginCode({
@@ -91,8 +111,7 @@ class AuthController extends Notifier<AuthState> {
           email: email,
           code: code,
         );
-    state = SignedIn(user);
-    return user;
+    return _accept(user);
   }
 
   Future<UserOut> register({
@@ -101,6 +120,11 @@ class AuthController extends Notifier<AuthState> {
     required String password,
     String? passwordConfirm,
     String? phone,
+    bool? isFresher,
+    int? experienceYears,
+    int? experienceMonths,
+    required bool acceptTerms,
+    bool marketingOptIn = false,
   }) async {
     final user = await ref.read(authRepositoryProvider).register(
           fullName: fullName,
@@ -108,9 +132,13 @@ class AuthController extends Notifier<AuthState> {
           password: password,
           passwordConfirm: passwordConfirm,
           phone: phone,
+          isFresher: isFresher,
+          experienceYears: experienceYears,
+          experienceMonths: experienceMonths,
+          acceptTerms: acceptTerms,
+          marketingOptIn: marketingOptIn,
         );
-    state = SignedIn(user);
-    return user;
+    return _accept(user);
   }
 
   Future<void> logout() async {
@@ -136,10 +164,44 @@ class AuthController extends Notifier<AuthState> {
   /// `must_set_password` clearing and the verified badge.
   Future<void> refresh() async {
     try {
-      state = SignedIn(await ref.read(authRepositoryProvider).me());
-    } on ApiException {
-      state = const SignedOut();
+      await _accept(await ref.read(authRepositoryProvider).me());
+    } on ApiException catch (e) {
+      if (e is! NotASeekerException) state = const SignedOut();
     }
+  }
+
+  /// The ONE gate every session passes through: password, Google, emailed
+  /// code, registration, cold-start restore and refresh.
+  ///
+  /// This app is the job seeker's. A recruiter, admin, agency or resume
+  /// uploader signing in here would land on seeker screens whose every call
+  /// answers 403 — so the session is ended **on the server** (not just
+  /// forgotten locally: a token left alive is a live token) and the sign-in
+  /// screen says where they should go instead.
+  ///
+  /// Not a security control — the server refuses every seeker route to every
+  /// other role regardless. It is the difference between a clear sentence and
+  /// a broken app.
+  Future<UserOut> _accept(UserOut user, {bool google = false}) async {
+    if (user.isSeeker) {
+      state = SignedIn(user);
+      return user;
+    }
+    try {
+      await ref.read(authRepositoryProvider).logout();
+    } catch (_) {
+      // The repository clears the jar whatever the server said; a failed
+      // network call must not leave this person signed in to the wrong app.
+    }
+    if (google) {
+      // So the next tap offers the account picker instead of silently reusing
+      // the same recruiter account.
+      try {
+        await ref.read(googleSignInServiceProvider).signOut();
+      } catch (_) {}
+    }
+    state = const SignedOut(notice: notASeekerMessage);
+    throw const NotASeekerException();
   }
 }
 

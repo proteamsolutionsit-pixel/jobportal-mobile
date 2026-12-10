@@ -72,10 +72,20 @@ class SeekerRepository {
     return SeekerProfileOut.decode(json);
   }
 
-  /// Irreversible. The caller confirms hard before this is ever reached.
-  Future<void> deleteAccount() async {
-    await _api.delete<Map<String, dynamic>>('/api/seeker/account');
+  /// `DELETE /api/seeker/account` with `{current_password}` as a JSON body.
+  ///
+  /// Irreversible. The caller confirms hard before this is ever reached, and
+  /// the server asks for the current password as well — the same bar
+  /// `/api/auth/change-password` sets. A wrong one answers 403
+  /// `"current_password: That is not your current password."`, which
+  /// [ApiException] routes to the field.
+  Future<Message> deleteAccount({required String currentPassword}) async {
+    final json = await _api.delete<Map<String, dynamic>>(
+      '/api/seeker/account',
+      body: {'current_password': currentPassword},
+    );
     await _api.clearSession();
+    return Message.decode(json);
   }
 
   // =========================================================================

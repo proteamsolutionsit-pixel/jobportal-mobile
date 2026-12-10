@@ -1,29 +1,33 @@
 /// Sign in.
 ///
-/// The visual design carries the brand rather than sitting on a plain white
-/// field: a brand-gradient sky, the web app's own city skyline behind it, and
-/// the form on a raised card. The skyline is literally the same asset the web
-/// footer uses — offices, which is where the jobs are — so the two products
-/// share artwork instead of an approximation of it.
+/// The design carries the brand and a reason to trust it: the web sign-in
+/// page's deep blue gradient with soft colour glows (see `auth_backdrop.dart`),
+/// a headline, a "For job seekers" pill and three trust points, with the form
+/// on a white card floating over it. On a phone the trust points sit under the
+/// card so the form is never pushed below the fold; on a tablet the hero takes
+/// the left column and the card the right.
 ///
 /// Everything below the decoration is unchanged in behaviour. In particular the
-/// two doors, the identical answer for registered and unregistered addresses,
-/// and every validator string stay exactly as they were; they are load-bearing
-/// and covered by `test/features/login_screen_test.dart`.
+/// identical answer for registered and unregistered addresses, and every
+/// validator string, stay exactly as they were; they are load-bearing and
+/// covered by `test/features/login_screen_test.dart`.
+///
+/// **This app is for job seekers.** A recruiter or admin who signs in here is
+/// signed straight back out by `AuthController._accept`, and this screen shows
+/// the sentence saying where they should go instead.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/google_sign_in_service.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
-import '../../../core/widgets/common.dart';
 import '../../../core/widgets/states.dart';
 import '../../../routing/router.dart';
+import 'auth_backdrop.dart';
 import 'auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -111,66 +115,51 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final brand = ref.watch(brandingProvider).valueOrNull;
-    final text = Theme.of(context).textTheme;
-    final media = MediaQuery.of(context);
+    final auth = ref.watch(authControllerProvider);
+    // Set when a recruiter, admin or agency account was turned away — including
+    // on a cold start, where no form was ever submitted on this screen.
+    final notice = auth is SignedOut ? auth.notice : null;
 
-    // The banner is a fraction of the viewport rather than a fixed height, so a
-    // small phone does not lose the whole form below the fold and a tablet does
-    // not get a thin ribbon. Clamped because neither extreme reads well.
-    final bannerHeight = (media.size.height * 0.34).clamp(200.0, 300.0);
-
-    return Scaffold(
-      backgroundColor: C.surfaceSunk,
-      body: Stack(
-        children: [
-          _BrandBanner(height: bannerHeight),
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(Sp.x4, 0, Sp.x4, Sp.x6),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(height: bannerHeight * 0.16),
-                      _Wordmark(name: brand?.name ?? 'JobsFlood'),
-                      SizedBox(height: bannerHeight * 0.14),
-                      _FormCard(
-                        child: Form(
-                          key: _form,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text('Sign in', style: text.headlineSmall),
-                              const SizedBox(height: Sp.x1),
-                              Text(
-                                'Find your next role and track every '
-                                'application in one place.',
-                                style: text.bodySmall,
-                              ),
-                              const SizedBox(height: Sp.x5),
-                              ..._fields(context),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: Sp.x5),
-                      _footer(context, text),
-                    ],
-                  ),
+    return AuthLayout(
+      hero: _Hero(name: brand?.name ?? 'JobsFlood'),
+      heroBelowOnPhone: const TrustPoints(),
+      card: AuthCard(
+        child: Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Sign in',
+                style: TextStyle(
+                  fontFamily: Fonts.display,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: C.ink900,
                 ),
               ),
-            ),
+              const SizedBox(height: Sp.x1),
+              Text(
+                'Welcome back. Pick up where you left off.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: Sp.x5),
+              ..._fields(context, _error ?? notice),
+            ],
           ),
-        ],
+        ),
+      ),
+      below: AuthSwitchLine(
+        prompt: 'New here?',
+        action: 'Create an account',
+        onPressed: () => context.push(Routes.register),
       ),
     );
   }
 
-  List<Widget> _fields(BuildContext context) => [
-        if (_error != null) ...[
-          InlineError(_error!),
+  List<Widget> _fields(BuildContext context, String? error) => [
+        if (error != null) ...[
+          InlineError(error),
           const SizedBox(height: Sp.x4),
         ],
         TextFormField(
@@ -224,11 +213,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           alignment: Alignment.centerRight,
           child: TextButton(
             onPressed: () => context.push(Routes.forgotPassword),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(Touch.min, Touch.primary),
+            ),
             child: const Text('Forgot password?'),
           ),
         ),
-        const SizedBox(height: Sp.x2),
-        PrimaryButton(label: 'Sign in', busy: _busy, onPressed: _submit),
+        const SizedBox(height: Sp.x1),
+        GradientButton(label: 'Sign in', busy: _busy, onPressed: _submit),
         // The other way in.
         //
         // This was "Email me a sign-in code" until 5 Sep 2026, when it became
@@ -250,7 +242,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SizedBox(height: Sp.x5),
+                        const SizedBox(height: Sp.x4),
                         Row(
                           children: [
                             const Expanded(child: Divider()),
@@ -266,11 +258,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             const Expanded(child: Divider()),
                           ],
                         ),
-                        const SizedBox(height: Sp.x5),
-                        SizedBox(
-                          height: Touch.primary + 4,
+                        const SizedBox(height: Sp.x4),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(
+                              minHeight: Touch.primary + 4),
                           child: OutlinedButton.icon(
                             onPressed: _busy ? null : _google,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize:
+                                  const Size.fromHeight(Touch.primary + 4),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
                             icon: const Icon(Icons.g_mobiledata_rounded,
                                 size: 26),
                             label: const Text('Continue with Google'),
@@ -282,158 +282,44 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               orElse: () => const SizedBox.shrink(),
             ),
       ];
-
-  Widget _footer(BuildContext context, TextTheme text) => Wrap(
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text('New here?', style: text.bodyMedium),
-          TextButton(
-            onPressed: () => context.push(Routes.register),
-            child: const Text('Create an account'),
-          ),
-        ],
-      );
 }
 
-/// The gradient sky with the skyline sitting on its horizon.
-class _BrandBanner extends StatelessWidget {
-  const _BrandBanner({required this.height});
-
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                // brand-700 -> 500 -> 400: the same ramp the web header uses,
-                // dark enough at the top for white text to clear contrast.
-                colors: [C.brand700, C.brand500, C.brand400],
-                stops: [0.0, 0.55, 1.0],
-              ),
-            ),
-          ),
-          // The web's own decorative wash, at low opacity so it reads as
-          // texture rather than as a second image competing with the skyline.
-          Opacity(
-            opacity: 0.35,
-            child: SvgPicture.asset(
-              'assets/images/hero-wash.svg',
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-            ),
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SvgPicture.asset(
-              'assets/images/skyline.svg',
-              fit: BoxFit.fitWidth,
-              alignment: Alignment.bottomCenter,
-              // The asset is drawn for a light footer, so it needs to be lifted
-              // to white here. Its own fade to transparent is preserved.
-              colorFilter: const ColorFilter.mode(
-                Color(0x40FFFFFF),
-                BlendMode.srcIn,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Logo and product name, over the banner.
-class _Wordmark extends StatelessWidget {
-  const _Wordmark({required this.name});
+/// Logo, audience pill, headline and one supporting line.
+class _Hero extends StatelessWidget {
+  const _Hero({required this.name});
 
   final String name;
 
   @override
   Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= AuthLayout.wideBreakpoint;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // The mark is rendered directly, with no plate behind it.
-        //
-        // It is already a self-contained badge — a white disc with a blue ring
-        // and transparent corners. Sitting it on a white rounded square put a
-        // white circle inside a white box, which swallowed the ring and made
-        // the whole thing read as a smudge. The shadow goes on the circle
-        // itself so it lifts off the gradient without a second shape.
-        Container(
-          width: 88,
-          height: 88,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x40101520),
-                blurRadius: 24,
-                offset: Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Image.asset(
-            'assets/images/app-icon.png',
-            fit: BoxFit.contain,
-            // 512px source on an 88pt box: filtered down rather than letting
-            // the default nearest-ish sampling alias the ring.
-            filterQuality: FilterQuality.high,
+        AuthLogo(name: name),
+        SizedBox(height: wide ? Sp.x6 : Sp.x5),
+        const AuthPill(label: 'For job seekers'),
+        const SizedBox(height: Sp.x3),
+        Semantics(
+          header: true,
+          child: AuthHeadline(
+            lead: 'Your next job is ',
+            highlight: 'closer',
+            tail: ' than you think',
+            fontSize: wide ? 44 : 30,
           ),
         ),
         const SizedBox(height: Sp.x3),
         Text(
-          name,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: Colors.white,
-                fontFamily: Fonts.display,
-                fontWeight: FontWeight.w700,
-              ),
-        ),
-        const SizedBox(height: Sp.x1),
-        Text(
-          'Jobs that fit, without the noise',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: const Color(0xCCFFFFFF),
-              ),
+          'Jobs from verified employers, matched to your profile — '
+          'and every application tracked in one place.',
+          style: TextStyle(
+            fontSize: wide ? 16 : 14.5,
+            height: 1.45,
+            color: AuthColors.soft,
+          ),
         ),
       ],
-    );
-  }
-}
-
-/// The raised sheet the form sits on.
-class _FormCard extends StatelessWidget {
-  const _FormCard({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(Sp.x5),
-      decoration: BoxDecoration(
-        color: C.surface,
-        borderRadius: BorderRadius.circular(R.lg + 4),
-        border: Border.all(color: C.line),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1A101520),
-            blurRadius: 28,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
-      child: child,
     );
   }
 }
