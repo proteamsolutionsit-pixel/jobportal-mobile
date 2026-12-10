@@ -20,11 +20,36 @@ import '../jobs/job_card.dart';
 import '../jobs/jobs_controller.dart';
 import 'saved_controller.dart';
 
-class SavedJobsScreen extends ConsumerWidget {
+class SavedJobsScreen extends ConsumerStatefulWidget {
   const SavedJobsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SavedJobsScreen> createState() => _SavedJobsScreenState();
+}
+
+class _SavedJobsScreenState extends ConsumerState<SavedJobsScreen> {
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    // The next page is asked for before the reader reaches the bottom, as on
+    // the Applications list.
+    _scroll.addListener(() {
+      if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 500) {
+        ref.read(savedJobsProvider.notifier).loadMore();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final saved = ref.watch(savedJobsProvider);
 
     return Scaffold(
@@ -55,8 +80,9 @@ class SavedJobsScreen extends ConsumerWidget {
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(savedJobsProvider),
             child: ListView.separated(
+              controller: _scroll,
               padding: const EdgeInsets.all(Sp.x4),
-              itemCount: list.items.length + 1,
+              itemCount: list.items.length + 2,
               separatorBuilder: (_, _) => const SizedBox(height: Sp.x3),
               itemBuilder: (context, i) {
                 if (i == 0) {
@@ -65,12 +91,28 @@ class SavedJobsScreen extends ConsumerWidget {
                     subtitle: 'Jobs you bookmarked. Apply before they close.',
                     icon: Icons.bookmarks_rounded,
                     pills: [
+                      // The server's total (rule 5), never items.length —
+                      // that is only the pages loaded so far.
                       (
                         icon: Icons.bookmark_rounded,
                         text: '${list.total} saved',
                       ),
                     ],
                   );
+                }
+                if (i == list.items.length + 1) {
+                  return list.loadingMore
+                      ? const Padding(
+                          padding: EdgeInsets.all(Sp.x4),
+                          child: Center(
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2.4),
+                            ),
+                          ),
+                        )
+                      : const SizedBox(height: Sp.x5);
                 }
                 final entry = list.items[i - 1];
                 return JobCard(

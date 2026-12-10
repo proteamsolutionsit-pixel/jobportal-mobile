@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
 import '../../../data/models/models.dart';
-import '../../../data/repositories/seeker_repository.dart';
 
 final profileProvider = FutureProvider<SeekerProfileOut>((ref) {
   return ref.watch(seekerRepositoryProvider).profile();

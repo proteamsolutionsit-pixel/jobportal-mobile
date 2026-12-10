@@ -17,7 +17,6 @@ import '../../../core/utils/format.dart';
 import '../../../core/widgets/common.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/models/models.dart';
-import '../../../data/repositories/seeker_repository.dart';
 import '../../../routing/router.dart';
 import '../../../routing/shell.dart';
 import '../authentication/auth_controller.dart';
@@ -407,9 +406,11 @@ class _HistoryCard extends ConsumerWidget {
                                 color: C.ink800,
                               ),
                             ),
-                            if (e.organisation != null)
+                            // "IIT Delhi, 2016–2020, Grade 8.2" under
+                            // "B.Tech — Computer Science".
+                            if (e.details.isNotEmpty)
                               Text(
-                                e.organisation!,
+                                e.details.join(', '),
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                           ],

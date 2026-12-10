@@ -8,6 +8,10 @@ import '../../core/network/api_client.dart';
 import '../models/models.dart';
 import '../models/wire.dart';
 
+// HistoryKind lives with the history models now; re-exported so the screens
+// and the router that name it through this file keep compiling unchanged.
+export '../models/models.dart' show HistoryKind;
+
 class SeekerRepository {
   const SeekerRepository(this._api);
   final ApiClient _api;
@@ -98,18 +102,22 @@ class SeekerRepository {
 
   Future<List<HistoryEntry>> history(HistoryKind kind) async {
     final json = await _api.get<dynamic>(_historyPaths[kind]!);
-    return HistoryEntry.decodeList(json);
+    return HistoryEntry.decodeList(kind, json);
   }
 
-  Future<void> addHistory(HistoryKind kind, Map<String, dynamic> fields) =>
-      _api.post<dynamic>(_historyPaths[kind]!, body: compact(fields));
+  /// `POST` the entry's whole `*In` body. The section is the entry's own
+  /// type, so an education row cannot be posted to the employment endpoint.
+  Future<void> addHistory(HistoryEntry entry) =>
+      _api.post<dynamic>(_historyPaths[entry.kind]!, body: entry.toJson());
 
-  Future<void> editHistory(
-    HistoryKind kind,
-    int entryId,
-    Map<String, dynamic> fields,
-  ) =>
-      _api.put<dynamic>('${_historyPaths[kind]!}/$entryId', body: compact(fields));
+  /// `PUT` — **replaces the row.** The body is every field, nulls included and
+  /// deliberately NOT run through [compact]: the server reads an absent field
+  /// as cleared, so the form hands over everything it was given plus the
+  /// reader's changes.
+  Future<void> editHistory(int entryId, HistoryEntry entry) => _api.put<dynamic>(
+        '${_historyPaths[entry.kind]!}/$entryId',
+        body: entry.toJson(),
+      );
 
   Future<void> deleteHistory(HistoryKind kind, int entryId) =>
       _api.delete<dynamic>('${_historyPaths[kind]!}/$entryId');
@@ -204,22 +212,12 @@ class SeekerRepository {
     return JobAlert.decodeList(json);
   }
 
-  /// `POST /api/seeker/alerts` takes AlertIn: `name` (required) and
-  /// `keywords`. This sent `keyword` and no name until 5 Oct 2026, so every
-  /// alert created from the app was refused with a 422. The name is made from
-  /// what was typed, as the web's form suggests one.
-  Future<void> createAlert({
-    required String keyword,
-    String? location,
-    String frequency = 'daily',
-  }) =>
-      _api.post<dynamic>('/api/seeker/alerts',
-          body: compact({
-            'name': location == null ? keyword : '$keyword in $location',
-            'keywords': keyword,
-            'location': location,
-            'frequency': frequency,
-          }));
+  /// `POST /api/seeker/alerts` takes AlertIn: `name` (required), `keywords`,
+  /// `location`, `min_experience`, `min_salary` (rupees, a number),
+  /// `work_mode` and `frequency`. This sent `keyword` and no name until
+  /// 5 Oct 2026, so every alert created from the app was refused with a 422.
+  Future<void> createAlert(AlertDraft draft) =>
+      _api.post<dynamic>('/api/seeker/alerts', body: draft.toJson());
 
   Future<void> toggleAlert(int alertId) =>
       _api.post<dynamic>('/api/seeker/alerts/$alertId/toggle');
@@ -335,13 +333,4 @@ class SeekerRepository {
     );
     return response.data ?? const {};
   }
-}
-
-enum HistoryKind {
-  employment('Employment'),
-  education('Education'),
-  certifications('Certifications');
-
-  const HistoryKind(this.label);
-  final String label;
 }

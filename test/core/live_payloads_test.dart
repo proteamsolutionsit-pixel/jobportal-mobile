@@ -63,17 +63,39 @@ void main() {
   test('the profile and its history decode', () {
     final p = SeekerProfileOut.decode(_load('seeker_profile'));
     expect(p.fullName, isNotEmpty);
-    for (final name in ['employment', 'education', 'certifications']) {
-      HistoryEntry.decodeList(_load(name));
-    }
-    expect(HistoryEntry.decodeList(_load('employment')).single.title, 'Store Assistant');
+    final job = HistoryEntry.decodeList(HistoryKind.employment, _load('employment'))
+        .single as EmploymentEntry;
+    expect(job.designation, 'Store Assistant');
+    expect(job.companyName, 'Reliance Retail');
+    expect(job.startDate, DateTime.utc(2021, 4, 1));
+    expect(job.endDate, DateTime.utc(2023, 5, 31));
+
+    // `institute` and `end_year` — the two this screen used to read as
+    // `institution` and `end_date`, and so never showed.
+    final degree = HistoryEntry.decodeList(HistoryKind.education, _load('education'))
+        .single as EducationEntry;
+    expect(degree.institute, 'Bangalore University');
+    expect(degree.endYear, 2020);
+    expect(degree.isHighest, isTrue);
+    expect(degree.summary, 'B.Com, Bangalore University, 2020');
+
+    expect(
+      HistoryEntry.decodeList(HistoryKind.certifications, _load('certifications')),
+      isEmpty,
+    );
     expect(LinkEntry.decodeList(_load('links')), isNotEmpty);
   });
 
-  test('alerts decode, keywords included', () {
+  test('alerts decode, every criterion included', () {
     final a = JobAlert.decodeList(_load('alerts')).single;
     expect(a.name, 'warehouse in Mumbai');
-    expect(a.keyword, 'warehouse');
+    expect(a.keywords, 'warehouse');
+    expect(a.location, 'Mumbai');
+    expect(a.minExperience, isNull);
+    expect(a.minSalary, isNull);
+    expect(a.workMode, isNull);
+    expect(a.frequency, 'daily');
+    expect(a.isActive, isTrue);
   });
 
   test('notifications and their preferences decode', () {

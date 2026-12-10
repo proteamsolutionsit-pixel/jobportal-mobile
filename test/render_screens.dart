@@ -245,8 +245,12 @@ void main() {
               {'id': 5, 'name': 'Budgeting', 'slug': 'e'},
             ],
           }))
-      ..onGet('/api/seeker/education', (s) => s.reply(200, {'items': []}))
-      ..onGet('/api/seeker/certifications', (s) => s.reply(200, {'items': []}))
+      ..onGet('/api/seeker/education', (s) => s.reply(200, [
+            {'id': 1, 'degree': 'MBA', 'specialization': 'Human Resources',
+             'institute': 'Christ University', 'board_university': null,
+             'start_year': 2022, 'end_year': 2024, 'grade': '7.8', 'is_highest': true},
+          ]))
+      ..onGet('/api/seeker/certifications', (s) => s.reply(200, <Object>[]))
       ..onGet('/api/notifications', (s) => s.reply(200, {
             'items': [
               {'id': 1, 'kind': 'application.shortlisted', 'title': 'You were shortlisted for HR Executive',

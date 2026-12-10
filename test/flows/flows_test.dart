@@ -732,9 +732,9 @@ void main() {
       final h = Harness()..stubCommon();
       await h.signIn();
       h.adapter
-        ..onGet('/api/seeker/employment', (s) => s.reply(200, {'items': []}))
-        ..onGet('/api/seeker/education', (s) => s.reply(200, {'items': []}))
-        ..onGet('/api/seeker/certifications', (s) => s.reply(200, {'items': []}))
+        ..onGet('/api/seeker/employment', (s) => s.reply(200, <Object>[]))
+        ..onGet('/api/seeker/education', (s) => s.reply(200, <Object>[]))
+        ..onGet('/api/seeker/certifications', (s) => s.reply(200, <Object>[]))
         ..onGet('/api/seeker/links', (s) => s.reply(200, {'items': []}));
 
       await tester.pumpWidget(h.app);
@@ -801,9 +801,9 @@ void main() {
       final h = Harness()..stubCommon();
       await h.signIn();
       h.adapter
-        ..onGet('/api/seeker/employment', (s) => s.reply(200, {'items': []}))
-        ..onGet('/api/seeker/education', (s) => s.reply(200, {'items': []}))
-        ..onGet('/api/seeker/certifications', (s) => s.reply(200, {'items': []}))
+        ..onGet('/api/seeker/employment', (s) => s.reply(200, <Object>[]))
+        ..onGet('/api/seeker/education', (s) => s.reply(200, <Object>[]))
+        ..onGet('/api/seeker/certifications', (s) => s.reply(200, <Object>[]))
         ..onGet('/api/seeker/links', (s) => s.reply(200, {'items': []}))
         ..onGet('/api/seeker/viewers', (s) => s.reply(200, {'items': [], 'total': 0}))
         ..onPost('/api/auth/logout', (s) => s.reply(200, {'detail': 'Signed out.'}));

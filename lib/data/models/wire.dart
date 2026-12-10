@@ -130,6 +130,27 @@ class Wire {
 
   DateTime? dateTimeOrNull(String field) => parseStamp(json[field]);
 
+  /// An optional calendar date — pydantic `date`, sent as `YYYY-MM-DD`.
+  ///
+  /// **Not a timestamp, so it never goes near a time zone.** Read through
+  /// [parseStamp] a date is UTC midnight, and `toLocal()` west of Greenwich
+  /// moves it to the day before: a role that started on 1 April would come back
+  /// from an edit as 31 March. The components are kept as they arrived, in a
+  /// UTC `DateTime` used only as a (year, month, day) holder, and written back
+  /// with [isoDate].
+  DateTime? dateOrNull(String field) {
+    final v = json[field];
+    if (v == null) return null;
+    if (v is! String) _fail(field, 'expected a YYYY-MM-DD date or null', v);
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(v);
+    if (m == null) _fail(field, 'expected a YYYY-MM-DD date or null', v);
+    return DateTime.utc(
+      int.parse(m.group(1)!),
+      int.parse(m.group(2)!),
+      int.parse(m.group(3)!),
+    );
+  }
+
   T? objectOrNull<T>(String field, T Function(Wire) decode) {
     final v = json[field];
     if (v == null) return null;
@@ -174,6 +195,14 @@ class Wire {
         .where((s) => s.isNotEmpty)
         .toList(growable: false);
   }
+}
+
+/// A calendar date as the API takes it: `YYYY-MM-DD`, from the date's own
+/// components — the counterpart of [Wire.dateOrNull]. Null in, null out.
+String? isoDate(DateTime? d) {
+  if (d == null) return null;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d.year.toString().padLeft(4, '0')}-${two(d.month)}-${two(d.day)}';
 }
 
 /// Drop nulls before sending.

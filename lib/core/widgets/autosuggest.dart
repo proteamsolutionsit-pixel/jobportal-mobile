@@ -34,6 +34,8 @@ class Autosuggest extends StatefulWidget {
     this.onSelected,
     this.textInputAction = TextInputAction.search,
     this.autofocus = false,
+    this.errorText,
+    this.textCapitalization = TextCapitalization.none,
   });
 
   final TextEditingController controller;
@@ -47,6 +49,10 @@ class Autosuggest extends StatefulWidget {
   final ValueChanged<Suggestion>? onSelected;
   final TextInputAction textInputAction;
   final bool autofocus;
+
+  /// A server-side validation message for this field, attached by `loc`.
+  final String? errorText;
+  final TextCapitalization textCapitalization;
 
   @override
   State<Autosuggest> createState() => _AutosuggestState();
@@ -231,9 +237,11 @@ class _AutosuggestState extends State<Autosuggest> {
         autofocus: widget.autofocus,
         textInputAction: widget.textInputAction,
         onSubmitted: _submit,
+        textCapitalization: widget.textCapitalization,
         decoration: InputDecoration(
           labelText: widget.label,
           hintText: widget.hint,
+          errorText: widget.errorText,
           prefixIcon: widget.prefixIcon == null
               ? null
               : Icon(widget.prefixIcon, size: 19, color: C.ink500),

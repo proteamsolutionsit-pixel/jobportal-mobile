@@ -210,6 +210,36 @@ class JobsRepository {
     return Suggestion.decodeList(json);
   }
 
+  /// Qualifications — the vocabulary recruiter search filters on, so picking
+  /// one here is what makes a profile turn up under that filter. Offered,
+  /// never enforced: a degree the list has not heard of still saves.
+  Future<List<Suggestion>> suggestEducation(String term) async {
+    if (term.trim().length < 2) return const [];
+    final json = await _api.get<dynamic>(
+      '/api/suggest/education',
+      query: {'q': term.trim(), 'limit': 25},
+    );
+    return decodeEducationSuggestions(json);
+  }
+
+  /// Specialisations, narrowed by the [degree] already typed (loosely, and
+  /// never to an empty list — an unrecognised degree falls back to them all).
+  Future<List<Suggestion>> suggestSpecializations(
+    String term, {
+    String degree = '',
+  }) async {
+    if (term.trim().length < 2) return const [];
+    final json = await _api.get<dynamic>(
+      '/api/suggest/specializations',
+      query: {
+        'q': term.trim(),
+        if (degree.trim().isNotEmpty) 'degree': degree.trim(),
+        'limit': 25,
+      },
+    );
+    return decodeSpecializationSuggestions(json);
+  }
+
   Future<List<Suggestion>> suggestTitles(String term) async {
     if (term.trim().length < 2) return const [];
     final json = await _api.get<dynamic>(

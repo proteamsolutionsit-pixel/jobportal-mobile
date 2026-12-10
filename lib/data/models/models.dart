@@ -766,77 +766,318 @@ class SeekerProfileOut {
       .toList(growable: false);
 }
 
+/// Which history section — one per server table and endpoint.
+enum HistoryKind {
+  employment('Employment'),
+  education('Education'),
+  certifications('Certifications');
+
+  const HistoryKind(this.label);
+  final String label;
+}
+
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// "Mar 2021" — the web profile's `monthLabel()`. Blank in, blank out.
+String? monthLabel(DateTime? d) =>
+    d == null ? null : '${_months[d.month - 1]} ${d.year}';
+
 /// One row of employment, education or certification history.
 ///
-/// The three tables differ in their columns but share a shape on screen, so one
-/// model carries all three with the unused fields null. **Rendered in the order
-/// received** — `history.py`'s `*_order()` helpers decide it, each ending
-/// `id.desc()`, and re-sorting here would make the profile and the resume
-/// disagree about the same rows.
-class HistoryEntry {
-  const HistoryEntry({
-    required this.id,
-    required this.title,
-    this.organisation,
+/// **Three schemas, three classes.** `EmploymentOut`, `EducationOut` and
+/// `CertificationOut` share almost no columns — years against dates,
+/// `institute` against `company_name`, `issue_date` against `start_date` — and
+/// one generic model reading all three by guesswork is how this screen read
+/// `institution` (never sent) and sent `start_date` to education (ignored), so
+/// a degree's institute and years never showed and every edit wiped them.
+///
+/// **Rendered in the order received** — `history.py`'s `*_order()` helpers
+/// decide it, each ending `id.desc()`, and re-sorting here would make the
+/// profile and the resume disagree about the same rows.
+///
+/// [toJson] is the whole `*In` body, **every field, nulls included**. These
+/// are PUTs that replace the row: "a field missing from the body here means
+/// cleared" (`edit_employment`'s docstring), so an edit form must send back
+/// everything it received.
+sealed class HistoryEntry {
+  const HistoryEntry();
+
+  /// 0 for an entry not yet saved.
+  int get id;
+  HistoryKind get kind;
+
+  /// The headline: designation, degree (with specialisation) or certificate.
+  String get title;
+
+  /// Who: the company, institute or issuer, and where.
+  String? get subtitle;
+
+  /// When, in words: "Apr 2021 – Present", "2016–2020",
+  /// "Issued Mar 2021 · Does not expire".
+  String? get period;
+
+  /// One line for the profile card:
+  /// "B.Tech — Computer Science, IIT Delhi, 2016–2020, Grade 8.2".
+  String get summary => [title, ...details].join(', ');
+
+  /// Everything after the title in [summary].
+  List<String> get details;
+
+  Map<String, dynamic> toJson();
+
+  /// The server's list shape for [kind]: a **bare JSON array** on all three
+  /// (`response_model=list[...Out]`). An `{items: [...]}` envelope is not
+  /// accepted — a client that accepts two shapes hides a server sending the
+  /// wrong one.
+  static List<HistoryEntry> decodeList(HistoryKind kind, Object? json) {
+    final rows = Wire.listOf(json, switch (kind) {
+      HistoryKind.employment => 'EmploymentOut',
+      HistoryKind.education => 'EducationOut',
+      HistoryKind.certifications => 'CertificationOut',
+    });
+    return [
+      for (final w in rows)
+        switch (kind) {
+          HistoryKind.employment => EmploymentEntry.fromWire(w),
+          HistoryKind.education => EducationEntry.fromWire(w),
+          HistoryKind.certifications => CertificationEntry.fromWire(w),
+        },
+    ];
+  }
+}
+
+/// Trimmed text, or null when nothing is left — how the server stores a
+/// blank optional column (`(x or "").strip() or None`).
+String? blankToNull(String? s) {
+  final t = s?.trim();
+  return (t == null || t.isEmpty) ? null : t;
+}
+
+/// `EmploymentOut` / `EmploymentIn`.
+class EmploymentEntry extends HistoryEntry {
+  const EmploymentEntry({
+    this.id = 0,
+    required this.companyName,
+    required this.designation,
+    this.location,
     this.startDate,
     this.endDate,
     this.isCurrent = false,
     this.description,
-    this.credentialId,
-    this.credentialUrl,
-    this.grade,
   });
 
+  @override
   final int id;
+  final String companyName;
+  final String designation;
+  final String? location;
 
-  /// designation / degree / certification name.
-  final String title;
-
-  /// company / institution / issuing body.
-  final String? organisation;
-
+  /// Required on the way in; optional on the way out (rows migrated from the
+  /// CodeIgniter build can lack it).
   final DateTime? startDate;
+
+  /// Null exactly when [isCurrent] — the server refuses both, and neither.
   final DateTime? endDate;
   final bool isCurrent;
   final String? description;
-  final String? credentialId;
-  final String? credentialUrl;
-  final String? grade;
 
-  factory HistoryEntry.fromWire(Wire w) => HistoryEntry(
+  @override
+  HistoryKind get kind => HistoryKind.employment;
+
+  @override
+  String get title => designation;
+
+  @override
+  String? get subtitle =>
+      location == null ? companyName : '$companyName · $location';
+
+  @override
+  String? get period {
+    final from = monthLabel(startDate);
+    final to = isCurrent ? 'Present' : monthLabel(endDate);
+    if (from != null && to != null) return '$from – $to';
+    return from ?? to;
+  }
+
+  @override
+  List<String> get details => [companyName, ?location, ?period];
+
+  factory EmploymentEntry.fromWire(Wire w) => EmploymentEntry(
         id: w.integer('id'),
-        // The three endpoints name their headline column differently; the first
-        // present wins. This is NOT the tolerant parsing wire.dart forbids —
-        // these are three distinct declared schemas sharing one screen model,
-        // and an entry with none of them still fails loudly below.
-        title: w.strOrNull('designation') ??
-            w.strOrNull('degree') ??
-            w.strOrNull('name') ??
-            w.str('title'),
-        organisation: w.strOrNull('company_name') ??
-            w.strOrNull('institution') ??
-            w.strOrNull('issuer') ??
-            w.strOrNull('organisation'),
-        startDate: w.dateTimeOrNull('start_date') ?? w.dateTimeOrNull('issued_on'),
-        endDate: w.dateTimeOrNull('end_date') ?? w.dateTimeOrNull('expires_on'),
-        isCurrent: w.boolean('is_current', orElse: false),
+        companyName: w.str('company_name'),
+        designation: w.str('designation'),
+        location: w.strOrNull('location'),
+        startDate: w.dateOrNull('start_date'),
+        endDate: w.dateOrNull('end_date'),
+        isCurrent: w.boolean('is_current'),
         description: w.strOrNull('description'),
-        credentialId: w.strOrNull('credential_id'),
-        credentialUrl: w.strOrNull('credential_url'),
-        grade: w.strOrNull('grade'),
       );
 
-  static List<HistoryEntry> decodeList(Object? json) {
-    // Both a bare list and {items: [...]} are accepted here because the three
-    // history endpoints are not uniform in the generated contract. Anything
-    // else still throws.
-    if (json is Map && json['items'] != null) {
-      return Wire.listOf(json['items'], 'HistoryEntry')
-          .map(HistoryEntry.fromWire)
-          .toList();
-    }
-    return Wire.listOf(json, 'HistoryEntry').map(HistoryEntry.fromWire).toList();
+  @override
+  Map<String, dynamic> toJson() => {
+        'company_name': companyName.trim(),
+        'designation': designation.trim(),
+        'location': blankToNull(location),
+        'start_date': isoDate(startDate),
+        // Cleared, not merely ignored, while current: sending both is a
+        // contradiction the server refuses rather than resolves.
+        'end_date': isCurrent ? null : isoDate(endDate),
+        'is_current': isCurrent,
+        'description': blankToNull(description),
+      };
+}
+
+/// `EducationOut` / `EducationIn`. **Years, not dates** — that is what the
+/// columns store.
+class EducationEntry extends HistoryEntry {
+  const EducationEntry({
+    this.id = 0,
+    required this.degree,
+    this.specialization,
+    this.institute,
+    this.boardUniversity,
+    this.startYear,
+    this.endYear,
+    this.grade,
+    this.isHighest = false,
+  });
+
+  @override
+  final int id;
+  final String degree;
+  final String? specialization;
+  final String? institute;
+  final String? boardUniversity;
+  final int? startYear;
+  final int? endYear;
+  final String? grade;
+
+  /// The server keeps exactly one (`_only_one_highest`) and derives
+  /// `candidates.highest_education` from it.
+  final bool isHighest;
+
+  @override
+  HistoryKind get kind => HistoryKind.education;
+
+  @override
+  String get title =>
+      specialization == null ? degree : '$degree — $specialization';
+
+  @override
+  String? get subtitle {
+    final s = [?institute, ?boardUniversity].join(', ');
+    return s.isEmpty ? null : s;
   }
+
+  /// "2016–2020", or the one year known — the web's `yearSpan()`.
+  @override
+  String? get period {
+    if (startYear != null && endYear != null) return '$startYear–$endYear';
+    return (endYear ?? startYear)?.toString();
+  }
+
+  @override
+  List<String> get details => [
+        ?institute,
+        ?boardUniversity,
+        ?period,
+        if (grade != null) 'Grade $grade',
+      ];
+
+  factory EducationEntry.fromWire(Wire w) => EducationEntry(
+        id: w.integer('id'),
+        degree: w.str('degree'),
+        specialization: w.strOrNull('specialization'),
+        institute: w.strOrNull('institute'),
+        boardUniversity: w.strOrNull('board_university'),
+        startYear: w.intOrNull('start_year'),
+        endYear: w.intOrNull('end_year'),
+        grade: w.strOrNull('grade'),
+        isHighest: w.boolean('is_highest'),
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'degree': degree.trim(),
+        'specialization': blankToNull(specialization),
+        'institute': blankToNull(institute),
+        'board_university': blankToNull(boardUniversity),
+        'start_year': startYear,
+        'end_year': endYear,
+        'grade': blankToNull(grade),
+        'is_highest': isHighest,
+      };
+}
+
+/// `CertificationOut` / `CertificationIn`. A blank [expiryDate] means **does
+/// not expire**, which is the common case.
+class CertificationEntry extends HistoryEntry {
+  const CertificationEntry({
+    this.id = 0,
+    required this.name,
+    this.issuer,
+    this.issueDate,
+    this.expiryDate,
+    this.credentialId,
+    this.credentialUrl,
+  });
+
+  @override
+  final int id;
+  final String name;
+  final String? issuer;
+  final DateTime? issueDate;
+  final DateTime? expiryDate;
+  final String? credentialId;
+
+  /// Scheme-checked server-side (http/https only) because it renders as a link
+  /// on pages other people open.
+  final String? credentialUrl;
+
+  @override
+  HistoryKind get kind => HistoryKind.certifications;
+
+  @override
+  String get title => name;
+
+  @override
+  String? get subtitle => issuer;
+
+  @override
+  String? get period => [
+        if (issueDate != null) 'Issued ${monthLabel(issueDate)}',
+        expiryDate == null ? 'Does not expire' : 'Expires ${monthLabel(expiryDate)}',
+      ].join(' · ');
+
+  @override
+  List<String> get details => [
+        ?issuer,
+        if (issueDate != null) 'Issued ${monthLabel(issueDate)}',
+        expiryDate == null ? 'Does not expire' : 'Expires ${monthLabel(expiryDate)}',
+      ];
+
+  factory CertificationEntry.fromWire(Wire w) => CertificationEntry(
+        id: w.integer('id'),
+        name: w.str('name'),
+        issuer: w.strOrNull('issuer'),
+        issueDate: w.dateOrNull('issue_date'),
+        expiryDate: w.dateOrNull('expiry_date'),
+        credentialId: w.strOrNull('credential_id'),
+        credentialUrl: w.strOrNull('credential_url'),
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'name': name.trim(),
+        'issuer': blankToNull(issuer),
+        'issue_date': isoDate(issueDate),
+        'expiry_date': isoDate(expiryDate),
+        'credential_id': blankToNull(credentialId),
+        'credential_url': blankToNull(credentialUrl),
+      };
 }
 
 /// A row of `candidate_links`.
@@ -1016,49 +1257,112 @@ class NotificationPrefs {
 // Alerts, suggestions, branding
 // ===========================================================================
 
+/// `AlertOut` — a saved search, mailed daily or weekly.
 class JobAlert {
   const JobAlert({
     required this.id,
     required this.name,
-    required this.keyword,
     required this.frequency,
     required this.isActive,
+    this.keywords,
     this.location,
+    this.minExperience,
+    this.minSalary,
+    this.workMode,
+    this.lastSentAt,
     this.createdAt,
   });
 
   final int id;
 
-  /// AlertOut.name — required on the server, the alert's own title.
+  /// Required on the server, the alert's own title.
   final String name;
 
-  /// AlertOut.keywords. Named in the singular here because the screen asks
-  /// for one search phrase.
-  final String keyword;
+  /// `daily` or `weekly`.
   final String frequency;
   final bool isActive;
+
+  /// Every criterion is optional individually; the server requires at least
+  /// one between them.
+  final String? keywords;
   final String? location;
+
+  /// Years. **Null is "no preference", never 0** — a stored 0 narrows the
+  /// alert to fresher roles only.
+  final int? minExperience;
+
+  /// Rupees a year, not lakhs. A `Decimal`, so a **string on the wire**
+  /// (D-002); the form multiplies its LPA figure out before sending.
+  final double? minSalary;
+  final String? workMode;
+  final DateTime? lastSentAt;
   final DateTime? createdAt;
 
   factory JobAlert.fromWire(Wire w) => JobAlert(
         id: w.integer('id'),
         name: w.str('name'),
+        frequency: w.str('frequency'),
+        isActive: w.boolean('is_active'),
         // `keywords`, the server's one name for it. This used to try
         // `keyword` then `query` -- neither of which the API has ever sent --
         // and the tolerance hid that every alert read back blank.
-        keyword: w.strOrNull('keywords') ?? '',
-        frequency: w.strOrNull('frequency') ?? 'daily',
-        isActive: w.boolean('is_active', orElse: true),
+        keywords: w.strOrNull('keywords'),
         location: w.strOrNull('location'),
+        minExperience: w.intOrNull('min_experience'),
+        minSalary: w.money('min_salary'),
+        workMode: w.strOrNull('work_mode'),
+        lastSentAt: w.dateTimeOrNull('last_sent_at'),
         createdAt: w.dateTimeOrNull('created_at'),
       );
 
-  static List<JobAlert> decodeList(Object? json) {
-    if (json is Map && json['items'] != null) {
-      return Wire.listOf(json['items'], 'JobAlert').map(JobAlert.fromWire).toList();
-    }
-    return Wire.listOf(json, 'JobAlert').map(JobAlert.fromWire).toList();
-  }
+  /// `GET /api/seeker/alerts` is `list[AlertOut]` — a **bare array**, and only
+  /// that.
+  static List<JobAlert> decodeList(Object? json) =>
+      Wire.listOf(json, 'AlertOut').map(JobAlert.fromWire).toList();
+}
+
+/// `AlertIn` — what "New alert" sends.
+class AlertDraft {
+  const AlertDraft({
+    required this.name,
+    this.keywords,
+    this.location,
+    this.minExperience,
+    this.minSalary,
+    this.workMode,
+    this.frequency = 'daily',
+  });
+
+  final String name;
+  final String? keywords;
+  final String? location;
+  final int? minExperience;
+
+  /// Rupees a year — the column's own unit (`AlertIn` takes "the number
+  /// itself", not lakhs).
+  final double? minSalary;
+  final String? workMode;
+  final String frequency;
+
+  /// True when at least one criterion is set. The server refuses an alert
+  /// with none — it would mail every new job on the platform.
+  bool get hasCriteria =>
+      blankToNull(keywords) != null ||
+      blankToNull(location) != null ||
+      workMode != null ||
+      minExperience != null ||
+      minSalary != null;
+
+  /// Every field, nulls included. Money goes out as a **number** (D-002).
+  Map<String, dynamic> toJson() => {
+        'name': name.trim(),
+        'keywords': blankToNull(keywords),
+        'location': blankToNull(location),
+        'min_experience': minExperience,
+        'min_salary': minSalary,
+        'work_mode': workMode,
+        'frequency': frequency,
+      };
 }
 
 /// One row from `/api/suggest/*`.
@@ -1091,6 +1395,30 @@ class Suggestion {
     return Wire.listOf(json, 'Suggestion').map(Suggestion.fromWire).toList();
   }
 }
+
+/// `GET /api/suggest/education` — `EducationSuggestOut`: `{items: [{id, name,
+/// tier, usage_count}]}`. The tier ("graduate", "postgraduate") is drawn as the
+/// hint, as on the web.
+List<Suggestion> decodeEducationSuggestions(Object? json) =>
+    Wire.of(json, 'EducationSuggestOut').list(
+          'items',
+          (w) => Suggestion(
+            label: w.str('name'),
+            id: w.integer('id'),
+            parent: w.strOrNull('tier'),
+          ),
+        );
+
+/// `GET /api/suggest/specializations` — `list[SpecializationOut]`, a **bare
+/// array** of `{id, name, degree_group, usage_count}`.
+List<Suggestion> decodeSpecializationSuggestions(Object? json) =>
+    Wire.listOf(json, 'SpecializationOut')
+        .map((w) => Suggestion(
+              label: w.str('name'),
+              id: w.integer('id'),
+              parent: w.strOrNull('degree_group'),
+            ))
+        .toList(growable: false);
 
 /// `/api/branding` — `{name, logo_path}`.
 ///
