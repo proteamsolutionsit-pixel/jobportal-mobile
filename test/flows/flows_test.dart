@@ -178,6 +178,23 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder finder) async {
   await settle(tester, 3);
 }
 
+/// Tick the required terms box on the register form.
+Future<void> acceptTerms(WidgetTester tester) async {
+  final box = find.byKey(const ValueKey('accept-terms'));
+  await tester.ensureVisible(box);
+  await settle(tester, 3);
+  await tester.tap(box);
+  await settle(tester, 3);
+}
+
+/// The register form is longer than a screen; bring its button up first.
+Future<void> tapCreateAccount(WidgetTester tester) async {
+  final button = find.widgetWithText(FilledButton, 'Create account');
+  await tester.ensureVisible(button);
+  await settle(tester, 3);
+  await tester.tap(button);
+}
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -344,6 +361,8 @@ void main() {
       await tester.pumpWidget(h.app);
       await settle(tester);
 
+      await tester.ensureVisible(find.text('Create an account'));
+      await settle(tester, 3);
       await tester.tap(find.text('Create an account'));
       await settle(tester);
 
@@ -353,8 +372,12 @@ void main() {
       await tester.enterText(fields.at(3), 'Seeker@123');
       await tester.enterText(fields.at(4), 'Seeker@123');
 
+      // The server refuses a sign-up without it, so the form will not send
+      // one.
+      await acceptTerms(tester);
+
       await h.signIn();
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tapCreateAccount(tester);
       await settle(tester);
 
       expect(find.text('Hello, Asha'), findsOneWidget);
@@ -377,6 +400,8 @@ void main() {
 
       await tester.pumpWidget(h.app);
       await settle(tester);
+      await tester.ensureVisible(find.text('Create an account'));
+      await settle(tester, 3);
       await tester.tap(find.text('Create an account'));
       await settle(tester);
 
@@ -385,7 +410,8 @@ void main() {
       await tester.enterText(fields.at(1), 'taken@example.com');
       await tester.enterText(fields.at(3), 'Seeker@123');
       await tester.enterText(fields.at(4), 'Seeker@123');
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await acceptTerms(tester);
+      await tapCreateAccount(tester);
       await settle(tester);
 
       expect(find.text('That address is already registered.'), findsOneWidget);

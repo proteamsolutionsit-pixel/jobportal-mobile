@@ -11,9 +11,11 @@ import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/states.dart';
 import '../../../routing/router.dart';
 import '../authentication/auth_controller.dart';
 import '../profile/profile_controller.dart';
+import '../profile/verify_email_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -36,6 +38,11 @@ class SettingsScreen extends ConsumerWidget {
                 ? const Tag('Verified', background: C.ok50, foreground: C.ok600)
                 : const Tag('Unverified',
                     background: C.warn50, foreground: C.warn600),
+            // The remedy beside the problem: tapping an unverified address
+            // sends the code and asks for it.
+            onTap: user == null || user.isEmailVerified
+                ? null
+                : () => showVerifyEmailSheet(context),
           ),
           ListTile(
             leading: ToneBadge(icon: Icons.lock_outline_rounded, tone: Tones.violet, size: 36),
@@ -178,53 +185,197 @@ Future<void> _signOut(
 }
 
 Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
-  final controller = TextEditingController();
-
-  final ok = await showDialog<bool>(
+  final deleted = await showModalBottomSheet<String>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Delete your account?'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'This removes your profile, your CV and your application history. '
-            'It cannot be undone.',
-          ),
-          const SizedBox(height: Sp.x4),
-          const Text('Type DELETE to confirm.'),
-          const SizedBox(height: Sp.x2),
-          TextField(
-            controller: controller,
-            autocorrect: false,
-            decoration: const InputDecoration(hintText: 'DELETE'),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context)
-              .pop(controller.text.trim().toUpperCase() == 'DELETE'),
-          style: FilledButton.styleFrom(backgroundColor: C.bad500),
-          child: const Text('Delete permanently'),
-        ),
-      ],
-    ),
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => const DeleteAccountSheet(),
   );
-  controller.dispose();
+  if (deleted == null || !context.mounted) return;
 
-  if (ok != true || !context.mounted) return;
+  // The server has already ended the session and cleared both cookies; calling
+  // /api/auth/logout now would be a request from an account that is gone.
+  showSnack(context, deleted);
+  ref.read(authControllerProvider.notifier).markSignedOut();
+}
 
-  try {
-    await ref.read(seekerRepositoryProvider).deleteAccount();
-    ref.read(authControllerProvider.notifier).markSignedOut();
-  } on ApiException catch (e) {
-    if (context.mounted) showSnack(context, e.message, bad: true);
+/// The danger zone, mirroring the web profile page's: what deletion does, a
+/// tick that says it is understood, and the current password.
+///
+/// **The password is the server's requirement, not a flourish.**
+/// `AccountDeleteIn.current_password` is required, and without it every
+/// deletion from this app answered 422. A wrong one is a 403 naming
+/// `current_password`, and that sentence lands under the field.
+///
+/// Pops with the server's own sentence once the account is gone.
+class DeleteAccountSheet extends ConsumerStatefulWidget {
+  const DeleteAccountSheet({super.key});
+
+  @override
+  ConsumerState<DeleteAccountSheet> createState() => _DeleteAccountSheetState();
+}
+
+class _DeleteAccountSheetState extends ConsumerState<DeleteAccountSheet> {
+  final _password = TextEditingController();
+  bool _understood = false;
+  bool _obscure = true;
+  bool _busy = false;
+  String? _passwordError;
+  String? _confirmError;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    setState(() {
+      _passwordError = null;
+      _confirmError = null;
+      _error = null;
+    });
+    if (!_understood) {
+      setState(() =>
+          _confirmError = 'Confirm you understand this cannot be undone.');
+      return;
+    }
+    if (_password.text.isEmpty) {
+      setState(() => _passwordError = 'Enter your password to confirm.');
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      final message = await ref
+          .read(seekerRepositoryProvider)
+          .deleteAccount(currentPassword: _password.text);
+      if (mounted) Navigator.of(context).pop(message.detail);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        final onField = e.fieldErrors['current_password'];
+        _passwordError = onField;
+        _error = onField == null ? e.message : null;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(Sp.x5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Delete your account?',
+                style: text.titleLarge?.copyWith(color: C.bad600)),
+            const SizedBox(height: Sp.x3),
+            Text('Deleting your account is permanent. It will:',
+                style: text.bodyMedium),
+            const SizedBox(height: Sp.x2),
+            for (final line in const [
+              'Erase your personal details — name, contact information, '
+                  'summary, salary and date of birth',
+              'Delete your CV and photograph from our storage',
+              'Disable sign-in on this account immediately',
+              'Keep an anonymised record of applications you have already '
+                  'sent, so those employers keep their hiring record',
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: Sp.x1),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 7, right: Sp.x2),
+                      child: Icon(Icons.circle, size: 6, color: C.ink500),
+                    ),
+                    Expanded(child: Text(line, style: text.bodySmall)),
+                  ],
+                ),
+              ),
+            const SizedBox(height: Sp.x4),
+            if (_error != null) ...[
+              InlineError(_error!),
+              const SizedBox(height: Sp.x3),
+            ],
+            TextField(
+              key: const ValueKey('delete-password'),
+              controller: _password,
+              obscureText: _obscure,
+              autocorrect: false,
+              autofillHints: const [AutofillHints.password],
+              decoration: InputDecoration(
+                labelText: 'Confirm your password',
+                prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
+                errorText: _passwordError,
+                errorMaxLines: 3,
+                suffixIcon: IconButton(
+                  tooltip: _obscure ? 'Show password' : 'Hide password',
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                  ),
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
+              ),
+            ),
+            const SizedBox(height: Sp.x2),
+            CheckboxListTile(
+              key: const ValueKey('delete-understood'),
+              value: _understood,
+              onChanged: (v) => setState(() => _understood = v ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                  'I understand this is permanent and cannot be undone.'),
+              subtitle: _confirmError == null
+                  ? null
+                  : Text(_confirmError!,
+                      style: const TextStyle(color: C.bad600)),
+            ),
+            const SizedBox(height: Sp.x3),
+            SizedBox(
+              height: Touch.primary + 4,
+              child: FilledButton(
+                onPressed: _busy ? null : _delete,
+                style: FilledButton.styleFrom(backgroundColor: C.bad500),
+                child: _busy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          valueColor: AlwaysStoppedAnimation(Colors.white),
+                        ),
+                      )
+                    : const Text('Permanently delete my account'),
+              ),
+            ),
+            const SizedBox(height: Sp.x2),
+            SizedBox(
+              height: Touch.primary,
+              child: TextButton(
+                onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                child: const Text('Cancel'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

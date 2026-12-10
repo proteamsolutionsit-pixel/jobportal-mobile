@@ -44,6 +44,18 @@ const _oneAnswer =
   );
 }
 
+/// Bring the Sign in button on screen, then press it.
+///
+/// The branded screen puts a headline above the card, so at flutter_test's
+/// 800x600 default the button sits below the fold; a tap there finds the
+/// widget but hit-tests nothing.
+Future<void> tapSignIn(WidgetTester tester) async {
+  final button = find.widgetWithText(FilledButton, 'Sign in');
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+}
+
 void main() {
   group('LoginScreen', () {
     testWidgets('offers both doors', (tester) async {
@@ -61,7 +73,7 @@ void main() {
       await tester.pumpWidget(h.widget);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await tapSignIn(tester);
       await tester.pumpAndSettle();
 
       expect(find.text('Enter your email address.'), findsOneWidget);
@@ -84,7 +96,7 @@ void main() {
 
       await tester.enterText(find.byType(TextFormField).first, 'a@b.com');
       await tester.enterText(find.byType(TextFormField).last, 'wrong-password');
-      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await tapSignIn(tester);
       await tester.pumpAndSettle();
 
       expect(find.text(serverSaid), findsOneWidget);
@@ -173,7 +185,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).last, '123');
-      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await tapSignIn(tester);
       await tester.pumpAndSettle();
 
       expect(find.textContaining('six-digit code'), findsWidgets);

@@ -24,6 +24,7 @@ import '../authentication/auth_controller.dart';
 import 'profile_controller.dart';
 import 'profile_sections.dart';
 import 'resume_card.dart';
+import 'verify_email_sheet.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -285,14 +286,10 @@ class _Header extends ConsumerWidget {
   }
 }
 
-Future<void> _verifyEmail(BuildContext context, WidgetRef ref) async {
-  try {
-    final message = await ref.read(authRepositoryProvider).requestEmailVerification();
-    if (context.mounted) showSnack(context, message.detail);
-  } on ApiException catch (e) {
-    if (context.mounted) showSnack(context, e.message, bad: true);
-  }
-}
+/// Sends the code AND asks for it. Only sending it left people holding six
+/// digits with nowhere to type them.
+Future<void> _verifyEmail(BuildContext context, WidgetRef ref) =>
+    showVerifyEmailSheet(context);
 
 class _CompletenessBar extends StatelessWidget {
   const _CompletenessBar({required this.percent});
