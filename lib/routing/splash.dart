@@ -4,7 +4,7 @@
 /// already signed in — `/api/auth/me` takes a round trip, and redirecting
 /// before it answers would make every launch look like a sign-out.
 ///
-/// Drawn in the sign-in family's look (the same gradient and glows), so the
+/// Drawn in the sign-in family's look (the same dark gradient and violet glow), so the
 /// hand-off to the sign-in screen reads as one surface rather than a white
 /// flash between two blue ones.
 library;
@@ -50,15 +50,25 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AuthLogo(name: name, size: 96, vertical: true),
-                    const SizedBox(height: Sp.x2),
-                    const Text(
-                      'Your next job is closer than you think',
+                    AuthLogoBadge(name: name, height: 34),
+                    const SizedBox(height: Sp.x5),
+                    const Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(text: 'AI reads your CV.\n'),
+                          TextSpan(
+                            text: 'Jobs find you.',
+                            style: TextStyle(color: AuthColors.mint),
+                          ),
+                        ],
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 14.5,
-                        height: 1.4,
-                        color: AuthColors.soft,
+                        fontFamily: Fonts.display,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        height: 1.2,
+                        color: Colors.white,
                       ),
                     ),
                     const SizedBox(height: Sp.x6),

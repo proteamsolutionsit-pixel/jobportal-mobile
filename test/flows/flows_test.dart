@@ -28,6 +28,7 @@ import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:jobportal_mobile/core/network/api_client.dart';
 import 'package:jobportal_mobile/core/network/csrf_interceptor.dart';
 import 'package:jobportal_mobile/core/providers.dart';
+import 'package:jobportal_mobile/core/widgets/common.dart';
 import 'package:jobportal_mobile/main.dart';
 
 const _base = 'http://127.0.0.1:8000';
@@ -233,7 +234,7 @@ void main() {
       await tester.pumpWidget(h.app);
       await settle(tester);
 
-      expect(find.text('Hello, Asha'), findsOneWidget);
+      expect(find.text('Hi Asha'), findsOneWidget);
       await scrollHomeTo(tester, find.text('Featured jobs'));
       expect(find.text('Featured jobs'), findsOneWidget);
     });
@@ -273,10 +274,10 @@ void main() {
       await tester.enterText(find.byType(TextFormField).first, 'seeker@x.com');
       await tester.enterText(find.byType(TextFormField).last, 'Seeker@123');
       await h.signIn();
-      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Login'));
       await settle(tester);
 
-      expect(find.text('Hello, Asha'), findsOneWidget);
+      expect(find.text('Hi Asha'), findsOneWidget);
     });
 
     testWidgets('a wrong password keeps you on the form with the server message',
@@ -292,11 +293,11 @@ void main() {
 
       await tester.enterText(find.byType(TextFormField).first, 'seeker@x.com');
       await tester.enterText(find.byType(TextFormField).last, 'wrong');
-      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Login'));
       await settle(tester);
 
       expect(find.text('Those details do not match an account.'), findsOneWidget);
-      expect(find.text('Hello, Asha'), findsNothing);
+      expect(find.text('Hi Asha'), findsNothing);
     });
 
     testWidgets('the emailed code door reaches Home', (tester) async {
@@ -349,7 +350,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
       await settle(tester);
 
-      expect(find.text('Hello, Asha'), findsOneWidget);
+      expect(find.text('Hi Asha'), findsOneWidget);
     });
   });
 
@@ -361,9 +362,9 @@ void main() {
       await tester.pumpWidget(h.app);
       await settle(tester);
 
-      await tester.ensureVisible(find.text('Create an account'));
+      await tester.ensureVisible(find.text('Register and let AI read your CV'));
       await settle(tester, 3);
-      await tester.tap(find.text('Create an account'));
+      await tester.tap(find.text('Register and let AI read your CV'));
       await settle(tester);
 
       final fields = find.byType(TextFormField);
@@ -380,7 +381,7 @@ void main() {
       await tapCreateAccount(tester);
       await settle(tester);
 
-      expect(find.text('Hello, Asha'), findsOneWidget);
+      expect(find.text('Hi Asha'), findsOneWidget);
     });
 
     testWidgets('a 422 attaches the server message to its field', (tester) async {
@@ -400,9 +401,9 @@ void main() {
 
       await tester.pumpWidget(h.app);
       await settle(tester);
-      await tester.ensureVisible(find.text('Create an account'));
+      await tester.ensureVisible(find.text('Register and let AI read your CV'));
       await settle(tester, 3);
-      await tester.tap(find.text('Create an account'));
+      await tester.tap(find.text('Register and let AI read your CV'));
       await settle(tester);
 
       final fields = find.byType(TextFormField);
@@ -443,7 +444,8 @@ void main() {
       await tester.tap(find.text('Jobs'));
       await settle(tester);
 
-      expect(find.text('137 jobs open now'), findsOneWidget);
+      // The payload's total, beside the range actually loaded.
+      expect(find.text('Showing 1–1 of 137 jobs'), findsOneWidget);
       expect(find.text('Senior Accountant'), findsWidgets);
     });
 
@@ -464,7 +466,7 @@ void main() {
       await tester.tap(find.text('Jobs'));
       await settle(tester);
 
-      expect(find.text('500+ jobs open now'), findsOneWidget);
+      expect(find.text('Showing 1–1 of 500+ jobs'), findsOneWidget);
     });
 
     testWidgets('an empty result offers a way onward', (tester) async {
@@ -839,10 +841,15 @@ void main() {
 
       await tester.pumpWidget(h.app);
       await settle(tester);
-      await tester.tap(find.text('Applied'));
+      await tester.tap(find.text('Applications').last);
       await settle(tester);
 
-      expect(find.text('1 application'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.label == '1 application',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Shortlisted'), findsNWidgets(2)); // the badge, and the tracker step
       expect(find.text('Withdraw'), findsOneWidget);
     });
@@ -872,7 +879,7 @@ void main() {
 
       await tester.pumpWidget(h.app);
       await settle(tester);
-      await tester.tap(find.text('Applied'));
+      await tester.tap(find.text('Applications').last);
       await settle(tester);
 
       await tester.tap(find.text('Withdraw'));
@@ -893,7 +900,7 @@ void main() {
 
       await tester.pumpWidget(h.app);
       await settle(tester);
-      await tester.tap(find.text('Applied'));
+      await tester.tap(find.text('Applications').last);
       await settle(tester);
 
       expect(find.text('No applications yet'), findsOneWidget);
@@ -942,12 +949,22 @@ void main() {
       await settle(tester);
 
       expect(find.text('Asha Rao'), findsOneWidget);
-      expect(find.text('62%'), findsOneWidget);
-      expect(find.text('asha-rao.pdf'), findsOneWidget);
+      // The server's figure, on the strength ring.
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.label == 'Profile 62% complete',
+        ),
+        findsOneWidget,
+      );
       // Verified because the fixture carries email_verified_at — registration
       // alone would leave it NULL. Asserted before scrolling, since the header
-      // leaves the viewport once we go looking for the skills.
-      expect(find.text('Email verified'), findsOneWidget);
+      // leaves the viewport once we go looking for the CV and the skills.
+      expect(find.text('Verified'), findsOneWidget);
+
+      // The CV card sits under the header and the "things left" list.
+      await tester.scrollUntilVisible(find.text('asha-rao.pdf'), 300);
+      await settle(tester);
+      expect(find.text('asha-rao.pdf'), findsOneWidget);
 
       // Skills sit below the fold on a phone-sized viewport.
       await tester.scrollUntilVisible(find.text('Tally'), 300);
@@ -1057,12 +1074,15 @@ void main() {
       await tester.pumpWidget(h.app);
       await settle(tester);
 
-      expect(find.text('Applications'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(StatTile), matching: find.text('Applications')),
+        findsOneWidget,
+      );
       expect(find.text('37'), findsOneWidget);
       expect(find.text('1+'), findsOneWidget);
       expect(find.text('5'), findsOneWidget);
       expect(find.text('62%'), findsWidgets);
-      expect(find.text('Ask the assistant'), findsOneWidget);
+      expect(find.bySemanticsLabel('Ask the assistant'), findsOneWidget);
     });
   });
 
@@ -1070,8 +1090,8 @@ void main() {
     Future<void> openAssistant(WidgetTester tester, Harness h) async {
       await tester.pumpWidget(h.app);
       await settle(tester);
-      await tester.ensureVisible(find.text('Ask the assistant'));
-      await tester.tap(find.text('Ask the assistant'));
+      await tester.ensureVisible(find.bySemanticsLabel('Ask the assistant'));
+      await tester.tap(find.bySemanticsLabel('Ask the assistant'));
       await settle(tester);
     }
 

@@ -1,11 +1,11 @@
 /// Sign in.
 ///
-/// The design carries the brand and a reason to trust it: the web sign-in
-/// page's deep blue gradient with soft colour glows (see `auth_backdrop.dart`),
-/// a headline, a "For job seekers" pill and three trust points, with the form
-/// on a white card floating over it. On a phone the trust points sit under the
-/// card so the form is never pushed below the fold; on a tablet the hero takes
-/// the left column and the card the right.
+/// The approved redesign's "AI CV scan" screen (`SignInScan` in
+/// `docs/design/mobile-redesign-2026-12/`): the dark gradient top with the
+/// wordmark badge, the headline and a CV being read by a scanning line, and the
+/// form on a white sheet rising over it. The whole screen scrolls, and the
+/// illustration shrinks on a short phone or at a large text size, so the form
+/// is never cut off.
 ///
 /// Everything below the decoration is unchanged in behaviour. In particular the
 /// identical answer for registered and unregistered addresses, and every
@@ -25,6 +25,7 @@ import '../../../core/auth/google_sign_in_service.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/common.dart';
 import '../../../core/widgets/states.dart';
 import '../../../routing/router.dart';
 import 'auth_backdrop.dart';
@@ -63,10 +64,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     try {
-      await ref.read(authControllerProvider.notifier).login(
-            email: _email.text.trim(),
-            password: _password.text,
-          );
+      await ref
+          .read(authControllerProvider.notifier)
+          .login(email: _email.text.trim(), password: _password.text);
       // The router's redirect takes it from here.
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -119,172 +119,148 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // Set when a recruiter, admin or agency account was turned away — including
     // on a cold start, where no form was ever submitted on this screen.
     final notice = auth is SignedOut ? auth.notice : null;
+    final name = brand?.name ?? 'JobsFlood';
 
-    return AuthLayout(
-      hero: _Hero(name: brand?.name ?? 'JobsFlood'),
-      heroBelowOnPhone: const TrustPoints(),
-      card: AuthCard(
-        child: Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Sign in',
-                style: TextStyle(
-                  fontFamily: Fonts.display,
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: C.ink900,
-                ),
-              ),
-              const SizedBox(height: Sp.x1),
-              Text(
-                'Welcome back. Pick up where you left off.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: Sp.x5),
-              ..._fields(context, _error ?? notice),
-            ],
-          ),
+    return AuthScaffold(
+      top: _Hero(name: name),
+      sheet: Form(
+        key: _form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AuthSheetHeading(eyebrow: 'AI-POWERED JOB MATCHING', title: 'Sign in to $name'),
+            const SizedBox(height: Sp.x3),
+            ..._fields(context, _error ?? notice),
+            const SizedBox(height: Sp.x2),
+            AuthSwitchLine(
+              prompt: 'New here?',
+              action: 'Register and let AI read your CV',
+              cta: true,
+              onPressed: () => context.push(Routes.register),
+            ),
+          ],
         ),
-      ),
-      below: AuthSwitchLine(
-        prompt: 'New here?',
-        action: 'Create an account',
-        onPressed: () => context.push(Routes.register),
       ),
     );
   }
 
   List<Widget> _fields(BuildContext context, String? error) => [
-        if (error != null) ...[
-          InlineError(error),
-          const SizedBox(height: Sp.x4),
-        ],
-        TextFormField(
-          controller: _email,
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          autofillHints: const [AutofillHints.username],
-          autocorrect: false,
-          decoration: const InputDecoration(
-            labelText: 'Email address',
-            prefixIcon: Icon(Icons.mail_outline_rounded, size: 19),
-          ),
-          validator: (v) {
-            if (_fieldErrors['email'] != null) return _fieldErrors['email'];
-            if (v == null || v.trim().isEmpty) {
-              return 'Enter your email address.';
-            }
-            return null;
-          },
-        ),
-        const SizedBox(height: Sp.x4),
-        TextFormField(
-          controller: _password,
-          obscureText: _obscure,
-          textInputAction: TextInputAction.done,
-          autofillHints: const [AutofillHints.password],
-          onFieldSubmitted: (_) => _submit(),
-          decoration: InputDecoration(
-            labelText: 'Password',
-            prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
-            suffixIcon: IconButton(
-              tooltip: _obscure ? 'Show password' : 'Hide password',
-              icon: Icon(
-                _obscure
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                size: 20,
-              ),
-              onPressed: () => setState(() => _obscure = !_obscure),
-            ),
-          ),
-          validator: (v) {
-            if (_fieldErrors['password'] != null) {
-              return _fieldErrors['password'];
-            }
-            if (v == null || v.isEmpty) return 'Enter your password.';
-            return null;
-          },
-        ),
-        Align(
-          alignment: Alignment.centerRight,
+    if (error != null) ...[InlineError(error), const SizedBox(height: Sp.x3)],
+    TextFormField(
+      controller: _email,
+      keyboardType: TextInputType.emailAddress,
+      textInputAction: TextInputAction.next,
+      autofillHints: const [AutofillHints.username],
+      autocorrect: false,
+      decoration: const InputDecoration(labelText: 'Email ID'),
+      validator: (v) {
+        if (_fieldErrors['email'] != null) return _fieldErrors['email'];
+        if (v == null || v.trim().isEmpty) {
+          return 'Enter your email address.';
+        }
+        return null;
+      },
+    ),
+    const SizedBox(height: 10),
+    TextFormField(
+      controller: _password,
+      obscureText: _obscure,
+      textInputAction: TextInputAction.done,
+      autofillHints: const [AutofillHints.password],
+      onFieldSubmitted: (_) => _submit(),
+      decoration: InputDecoration(
+        labelText: 'Password',
+        suffixIcon: Padding(
+          padding: const EdgeInsets.only(right: 4),
           child: TextButton(
-            onPressed: () => context.push(Routes.forgotPassword),
+            onPressed: () => setState(() => _obscure = !_obscure),
             style: TextButton.styleFrom(
-              minimumSize: const Size(Touch.min, Touch.primary),
+              foregroundColor: C.brand500,
+              minimumSize: const Size(Touch.primary, Touch.primary),
+              textStyle: const TextStyle(
+                fontFamily: Fonts.body,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            child: const Text('Forgot password?'),
+            child: Semantics(
+              label: _obscure ? 'Show password' : 'Hide password',
+              excludeSemantics: true,
+              child: Text(_obscure ? 'Show' : 'Hide'),
+            ),
           ),
         ),
-        const SizedBox(height: Sp.x1),
-        GradientButton(label: 'Sign in', busy: _busy, onPressed: _submit),
-        // The other way in.
-        //
-        // This was "Email me a sign-in code" until 5 Sep 2026, when it became
-        // Google -- matching the web, which made the same swap on 1 Sep. The
-        // owner's reason there applies here: verifying an address belongs in
-        // the profile, not on the sign-in screen.
-        //
-        // NOTHING WAS REMOVED FROM THE SERVER. /api/auth/login-code and its
-        // verify route still exist and are unchanged, because the same
-        // machinery issues the codes that verify an address from the profile.
-        // What went is this screen's entrance to it.
-        //
-        // Rendered ONLY when /api/auth/providers says Google is configured --
-        // and while that call is in flight, nothing is drawn rather than a
-        // button that appears a beat late under someone already reaching for
-        // Sign in.
-        ref.watch(googleAvailableProvider).maybeWhen(
-              data: (on) => on
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SizedBox(height: Sp.x4),
-                        Row(
-                          children: [
-                            const Expanded(child: Divider()),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: Sp.x3),
-                              child: Text(
-                                'or',
-                                style:
-                                    Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ),
-                            const Expanded(child: Divider()),
-                          ],
-                        ),
-                        const SizedBox(height: Sp.x4),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(
-                              minHeight: Touch.primary + 4),
-                          child: OutlinedButton.icon(
-                            onPressed: _busy ? null : _google,
-                            style: OutlinedButton.styleFrom(
-                              minimumSize:
-                                  const Size.fromHeight(Touch.primary + 4),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            icon: const Icon(Icons.g_mobiledata_rounded,
-                                size: 26),
-                            label: const Text('Continue with Google'),
-                          ),
-                        ),
-                      ],
-                    )
-                  : const SizedBox.shrink(),
-              orElse: () => const SizedBox.shrink(),
-            ),
-      ];
+      ),
+      validator: (v) {
+        if (_fieldErrors['password'] != null) {
+          return _fieldErrors['password'];
+        }
+        if (v == null || v.isEmpty) return 'Enter your password.';
+        return null;
+      },
+    ),
+    Align(
+      alignment: Alignment.centerRight,
+      child: TextButton(
+        onPressed: () => context.push(Routes.forgotPassword),
+        style: TextButton.styleFrom(
+          foregroundColor: C.brand500,
+          minimumSize: const Size(Touch.min, Touch.primary),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          textStyle: const TextStyle(
+            fontFamily: Fonts.body,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        child: const Text('Forgot password?'),
+      ),
+    ),
+    PrimaryButton(label: 'Login', busy: _busy, onPressed: _submit),
+    // The other way in.
+    //
+    // This was "Email me a sign-in code" until 5 Sep 2026, when it became
+    // Google -- matching the web, which made the same swap on 1 Sep. The
+    // owner's reason there applies here: verifying an address belongs in
+    // the profile, not on the sign-in screen.
+    //
+    // NOTHING WAS REMOVED FROM THE SERVER. /api/auth/login-code and its
+    // verify route still exist and are unchanged, because the same
+    // machinery issues the codes that verify an address from the profile.
+    // What went is this screen's entrance to it.
+    //
+    // Rendered ONLY when /api/auth/providers says Google is configured --
+    // and while that call is in flight, nothing is drawn rather than a
+    // button that appears a beat late under someone already reaching for
+    // Sign in.
+    ref
+        .watch(googleAvailableProvider)
+        .maybeWhen(
+          data: (on) => on
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _google,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(Touch.primary + 2),
+                      foregroundColor: C.ink900,
+                      textStyle: const TextStyle(
+                        fontFamily: Fonts.body,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    icon: const GoogleMark(),
+                    label: const Text('Sign in with Google'),
+                  ),
+                )
+              : const SizedBox.shrink(),
+          orElse: () => const SizedBox.shrink(),
+        ),
+  ];
 }
 
-/// Logo, audience pill, headline and one supporting line.
+/// Logo, the AI pill, the headline, one supporting line and the CV being read.
 class _Hero extends StatelessWidget {
   const _Hero({required this.name});
 
@@ -292,33 +268,44 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= AuthLayout.wideBreakpoint;
+    // The illustration gives way first on a short screen or at a large text
+    // size, so the form is reached with as little scrolling as possible.
+    final mq = MediaQuery.of(context);
+    final h = mq.size.height;
+    final big = mq.textScaler.scale(10) / 10 > 1.3;
+    final art = h >= 780
+        ? 200.0
+        : h >= 700
+        ? 168.0
+        : 128.0;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AuthLogo(name: name),
-        SizedBox(height: wide ? Sp.x6 : Sp.x5),
-        const AuthPill(label: 'For job seekers'),
-        const SizedBox(height: Sp.x3),
-        Semantics(
-          header: true,
-          child: AuthHeadline(
-            lead: 'Your next job is ',
-            highlight: 'closer',
-            tail: ' than you think',
-            fontSize: wide ? 44 : 30,
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            // A Wrap: at a large text size the pill drops under the logo
+            // rather than squeezing it.
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Sp.x3,
+            runSpacing: 10,
+            children: [
+              AuthLogoBadge(name: name),
+              const AuthAiPill(),
+            ],
           ),
         ),
-        const SizedBox(height: Sp.x3),
-        Text(
-          'Jobs from verified employers, matched to your profile — '
-          'and every application tracked in one place.',
-          style: TextStyle(
-            fontSize: wide ? 16 : 14.5,
-            height: 1.45,
-            color: AuthColors.soft,
-          ),
+        const SizedBox(height: 14),
+        const AuthHeadline(lead: 'AI reads your CV.', highlight: 'Jobs find you.', breakLine: true),
+        const SizedBox(height: 4),
+        const Text(
+          'Upload once. AI matches you to the right roles.',
+          style: TextStyle(fontSize: 13.5, height: 1.4, color: AuthColors.soft),
         ),
+        const SizedBox(height: 12),
+        Center(child: CvScanIllustration(height: big ? art * 0.8 : art)),
       ],
     );
   }

@@ -212,6 +212,7 @@ class JobOut {
     required this.workMode,
     required this.vacancies,
     required this.status,
+    this.referenceCode,
     this.responsibilities,
     this.requirements,
     this.keySkills,
@@ -252,6 +253,11 @@ class JobOut {
   final String workMode;
   final int vacancies;
   final String status;
+
+  /// `JF-000123` — the number a candidate quotes on the phone. Assigned by the
+  /// server on insert (`MAX + 1`, not the id), so it is shown as sent and never
+  /// derived here. Null on a row from before the column existed.
+  final String? referenceCode;
 
   final String? responsibilities;
   final String? requirements;
@@ -322,6 +328,7 @@ class JobOut {
       workMode: w.str('work_mode'),
       vacancies: w.integer('vacancies'),
       status: w.str('status'),
+      referenceCode: w.strOrNull('reference_code'),
       responsibilities: w.strOrNull('responsibilities'),
       requirements: w.strOrNull('requirements'),
       keySkills: w.strOrNull('key_skills'),

@@ -86,7 +86,6 @@ class _NotificationPrefsScreenState extends ConsumerState<NotificationPrefsScree
           padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x4, Sp.x4, Sp.x6),
           children: [
             GradientBanner(
-              layers: Gradients.hero,
               padding: const EdgeInsets.all(Sp.x4),
               child: const Row(
                 children: [

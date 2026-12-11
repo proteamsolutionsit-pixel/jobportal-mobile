@@ -13,6 +13,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/common.dart';
 import '../../../core/widgets/states.dart';
 import '../../../routing/router.dart';
 import 'auth_backdrop.dart';
@@ -63,108 +64,82 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final name = ref.watch(brandingProvider).valueOrNull?.name ?? 'JobsFlood';
-    return AuthLayout(
+    return AuthScaffold(
       onBack: () => context.canPop() ? context.pop() : context.go(Routes.login),
-      hero: Column(
+      top: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AuthLogo(name: name, size: 38),
-          const SizedBox(height: Sp.x4),
-          Semantics(
-            header: true,
-            child: const AuthHeadline(
-              lead: 'Back in ',
-              highlight: 'two minutes',
-              fontSize: 28,
-            ),
+          Row(
+            children: [Flexible(child: AuthLogoBadge(name: name))],
           ),
-          const SizedBox(height: Sp.x2),
+          const SizedBox(height: 14),
+          const AuthHeadline(lead: 'Back in ', highlight: 'two minutes'),
+          const SizedBox(height: 4),
           const Text(
             'Reset your password with a link we email you.',
-            style: TextStyle(fontSize: 14.5, height: 1.45, color: AuthColors.soft),
+            style: TextStyle(fontSize: 13.5, height: 1.4, color: AuthColors.soft),
           ),
         ],
       ),
-      card: AuthCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_sent != null) ...[
-              InlineNotice(_sent!, icon: Icons.mark_email_read_outlined),
-              const SizedBox(height: Sp.x5),
-              Text(
-                'Open the link on this device and you will be able to set a '
-                'new password.',
-                style: Theme.of(context).textTheme.bodyMedium,
+      sheet: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_sent != null) ...[
+            InlineNotice(_sent!, icon: Icons.mark_email_read_outlined),
+            const SizedBox(height: Sp.x5),
+            Text(
+              'Open the link on this device and you will be able to set a '
+              'new password.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: Sp.x5),
+            SizedBox(
+              height: Touch.primary + 4,
+              child: OutlinedButton(
+                onPressed: () => context.go(Routes.login),
+                child: const Text('Back to sign in'),
               ),
-              const SizedBox(height: Sp.x5),
-              SizedBox(
-                height: Touch.primary + 4,
-                child: OutlinedButton(
-                  onPressed: () => context.go(Routes.login),
-                  child: const Text('Back to sign in'),
+            ),
+            const SizedBox(height: Sp.x3),
+            Center(
+              child: TextButton(
+                onPressed: () =>
+                    context.pushReplacement(Routes.loginCode, extra: _email.text.trim()),
+                style: TextButton.styleFrom(minimumSize: const Size(Touch.min, Touch.primary)),
+                child: const Text(
+                  'Or sign in with an emailed code instead',
+                  textAlign: TextAlign.center,
                 ),
               ),
-              const SizedBox(height: Sp.x3),
-              Center(
-                child: TextButton(
-                  onPressed: () => context.pushReplacement(
-                    Routes.loginCode,
-                    extra: _email.text.trim(),
-                  ),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(Touch.min, Touch.primary),
-                  ),
-                  child: const Text(
-                    'Or sign in with an emailed code instead',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
-            ] else ...[
-              const Text(
-                'Reset your password',
-                style: TextStyle(
-                  fontFamily: Fonts.display,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: C.ink900,
-                ),
-              ),
-              const SizedBox(height: Sp.x1),
-              Text(
-                'Enter the address you signed up with and we will email you a '
-                'link.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: Sp.x5),
+            ),
+          ] else ...[
+            const AuthSheetHeading(eyebrow: 'ACCOUNT RECOVERY', title: 'Reset your password'),
+            const SizedBox(height: Sp.x1),
+            Text(
+              'Enter the address you signed up with and we will email you a '
+              'link.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: Sp.x5),
 
-              if (_error != null) ...[
-                InlineError(_error!),
-                const SizedBox(height: Sp.x4),
-              ],
+            if (_error != null) ...[InlineError(_error!), const SizedBox(height: Sp.x4)],
 
-              TextField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                autofocus: true,
-                autocorrect: false,
-                onSubmitted: (_) => _submit(),
-                decoration: const InputDecoration(
-                  labelText: 'Email address',
-                  prefixIcon: Icon(Icons.mail_outline_rounded, size: 19),
-                ),
+            TextField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autofocus: true,
+              autocorrect: false,
+              onSubmitted: (_) => _submit(),
+              decoration: const InputDecoration(
+                labelText: 'Email address',
+                prefixIcon: Icon(Icons.mail_outline_rounded, size: 19),
               ),
-              const SizedBox(height: Sp.x5),
+            ),
+            const SizedBox(height: Sp.x5),
 
-              GradientButton(
-                label: 'Send reset link',
-                busy: _busy,
-                onPressed: _submit,
-              ),
-            ],
+            PrimaryButton(label: 'Send reset link', busy: _busy, onPressed: _submit),
           ],
-        ),
+        ],
       ),
     );
   }

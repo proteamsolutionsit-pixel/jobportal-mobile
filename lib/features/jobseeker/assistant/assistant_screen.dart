@@ -300,7 +300,6 @@ class _Intro extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GradientBanner(
-      layers: Gradients.hero,
       padding: const EdgeInsets.all(Sp.x4),
       child: Row(
         children: [

@@ -53,10 +53,7 @@ class _SavedJobsScreenState extends ConsumerState<SavedJobsScreen> {
     final saved = ref.watch(savedJobsProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const BrandTitle('Saved jobs'),
-        actions: const [NotificationBell(), SizedBox(width: Sp.x1)],
-      ),
+      appBar: const MainTopBar(),
       body: saved.when(
         loading: () => ListView.separated(
           padding: const EdgeInsets.all(Sp.x4),

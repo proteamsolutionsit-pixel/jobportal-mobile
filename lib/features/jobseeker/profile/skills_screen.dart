@@ -112,7 +112,7 @@ class _SkillsScreenState extends ConsumerState<SkillsScreen> {
         data: (_) => Column(
           children: [
             DecoratedBox(
-              decoration: const BoxDecoration(gradient: Gradients.hero0),
+              decoration: const BoxDecoration(gradient: Gradients.band2),
               child: Padding(
               padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x3, Sp.x4, Sp.x4),
               child: TextField(

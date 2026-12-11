@@ -44,13 +44,14 @@ const _oneAnswer =
   );
 }
 
-/// Bring the Sign in button on screen, then press it.
+/// Bring the sign-in button on screen, then press it — "Login" on the
+/// password screen (the redesign's word), "Sign in" on the code screen.
 ///
 /// The branded screen puts a headline above the card, so at flutter_test's
 /// 800x600 default the button sits below the fold; a tap there finds the
 /// widget but hit-tests nothing.
-Future<void> tapSignIn(WidgetTester tester) async {
-  final button = find.widgetWithText(FilledButton, 'Sign in');
+Future<void> tapSignIn(WidgetTester tester, {String label = 'Login'}) async {
+  final button = find.widgetWithText(FilledButton, label);
   await tester.ensureVisible(button);
   await tester.pumpAndSettle();
   await tester.tap(button);
@@ -63,9 +64,62 @@ void main() {
       await tester.pumpWidget(h.widget);
       await tester.pumpAndSettle();
 
-      expect(find.text('Sign in'), findsWidgets);
+      expect(find.widgetWithText(FilledButton, 'Login'), findsOneWidget);
       expect(find.text('Forgot password?'), findsOneWidget);
-      expect(find.text('Forgot password?'), findsOneWidget);
+    });
+
+    testWidgets('carries the approved design\'s copy', (tester) async {
+      final h = harness(const LoginScreen());
+      await tester.pumpWidget(h.widget);
+      await tester.pumpAndSettle();
+
+      expect(find.text('AI-POWERED JOB MATCHING'), findsOneWidget);
+      // "Sign in to" the server's site name (the fallback here, unmocked).
+      expect(find.textContaining('Sign in to '), findsOneWidget);
+      expect(find.text('Upload once. AI matches you to the right roles.'), findsOneWidget);
+      expect(find.text('Email ID'), findsOneWidget);
+      expect(find.text('Show'), findsOneWidget);
+      expect(find.text('Register and let AI read your CV'), findsOneWidget);
+      // The two-line headline, the second line in mint.
+      expect(find.textContaining('AI reads your CV.', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Jobs find you.', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('the password toggle shows and hides what was typed',
+        (tester) async {
+      final h = harness(const LoginScreen());
+      await tester.pumpWidget(h.widget);
+      await tester.pumpAndSettle();
+
+      EditableText field() => tester.widget<EditableText>(find.descendant(
+            of: find.byType(TextFormField).last,
+            matching: find.byType(EditableText),
+          ));
+      expect(field().obscureText, isTrue);
+      await tester.ensureVisible(find.text('Show'));
+      await tester.tap(find.text('Show'));
+      await tester.pump();
+      expect(field().obscureText, isFalse);
+      expect(find.text('Hide'), findsOneWidget);
+    });
+
+    testWidgets('does not overflow a small phone at 1.6x text', (tester) async {
+      tester.view
+        ..physicalSize = const Size(720, 1280)
+        ..devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      final h = harness(const LoginScreen());
+      await tester.pumpWidget(MediaQuery(
+        data: const MediaQueryData(size: Size(360, 640), textScaler: TextScaler.linear(1.6)),
+        child: h.widget,
+      ));
+      await tester.pumpAndSettle();
+      // A RenderFlex overflow is reported as an exception; none means the
+      // sheet scrolled rather than spilling.
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Login'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('will not submit an empty form', (tester) async {
@@ -185,7 +239,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).last, '123');
-      await tapSignIn(tester);
+      await tapSignIn(tester, label: 'Sign in');
       await tester.pumpAndSettle();
 
       expect(find.textContaining('six-digit code'), findsWidgets);

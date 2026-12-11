@@ -36,7 +36,7 @@ abstract final class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: C.surfaceSunk,
+      scaffoldBackgroundColor: C.page,
       fontFamily: Fonts.body,
       textTheme: _text,
       splashFactory: InkSparkle.splashFactory,
@@ -46,12 +46,14 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         foregroundColor: C.ink900,
         elevation: 0,
-        scrolledUnderElevation: 0.5,
+        scrolledUnderElevation: 0,
         centerTitle: false,
+        // The web header's hairline, rather than a Material shadow.
+        shape: Border(bottom: BorderSide(color: C.line)),
         titleTextStyle: TextStyle(
           fontFamily: Fonts.display,
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
           color: C.ink900,
         ),
         systemOverlayStyle: SystemUiOverlayStyle(
@@ -66,7 +68,7 @@ abstract final class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: R.brLg,
+          borderRadius: R.brXl,
           side: const BorderSide(color: C.line),
         ),
       ),
@@ -82,11 +84,12 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           minimumSize: const Size(64, Touch.primary),
           padding: const EdgeInsets.symmetric(horizontal: Sp.x5),
-          shape: const RoundedRectangleBorder(borderRadius: R.brMd),
+          // Pills, as every button on the web and in the designs is.
+          shape: const StadiumBorder(),
           textStyle: const TextStyle(
-            fontFamily: Fonts.body,
+            fontFamily: Fonts.display,
             fontSize: 15,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),
@@ -94,10 +97,10 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(64, Touch.primary),
-          foregroundColor: C.brand600,
-          side: const BorderSide(color: C.lineStrong),
+          foregroundColor: C.ink800,
+          side: const BorderSide(color: C.field),
           padding: const EdgeInsets.symmetric(horizontal: Sp.x5),
-          shape: const RoundedRectangleBorder(borderRadius: R.brMd),
+          shape: const StadiumBorder(),
           textStyle: const TextStyle(
             fontFamily: Fonts.body,
             fontSize: 15,
@@ -124,30 +127,30 @@ abstract final class AppTheme {
         filled: true,
         fillColor: C.surface,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: Sp.x3,
-          vertical: Sp.x3,
+          horizontal: 14,
+          vertical: 15,
         ),
         border: const OutlineInputBorder(
-          borderRadius: R.brMd,
-          borderSide: BorderSide(color: C.lineStrong),
+          borderRadius: R.brLg,
+          borderSide: BorderSide(color: C.field),
         ),
         enabledBorder: const OutlineInputBorder(
-          borderRadius: R.brMd,
-          borderSide: BorderSide(color: C.lineStrong),
+          borderRadius: R.brLg,
+          borderSide: BorderSide(color: C.field),
         ),
         focusedBorder: const OutlineInputBorder(
-          borderRadius: R.brMd,
+          borderRadius: R.brLg,
           borderSide: BorderSide(color: C.brand500, width: 2),
         ),
         errorBorder: const OutlineInputBorder(
-          borderRadius: R.brMd,
+          borderRadius: R.brLg,
           borderSide: BorderSide(color: C.bad500),
         ),
         focusedErrorBorder: const OutlineInputBorder(
-          borderRadius: R.brMd,
+          borderRadius: R.brLg,
           borderSide: BorderSide(color: C.bad500, width: 2),
         ),
-        labelStyle: const TextStyle(color: C.ink600, fontSize: 14),
+        labelStyle: const TextStyle(color: C.ink500, fontSize: 15),
         hintStyle: const TextStyle(color: C.ink400, fontSize: 14),
         errorStyle: const TextStyle(color: C.bad600, fontSize: 12.5),
       ),
@@ -164,31 +167,6 @@ abstract final class AppTheme {
           fontWeight: FontWeight.w500,
         ),
         padding: const EdgeInsets.symmetric(horizontal: Sp.x3, vertical: Sp.x1),
-      ),
-
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: C.surface,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: C.brand50,
-        elevation: 3,
-        height: 64,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
-          return TextStyle(
-            fontFamily: Fonts.body,
-            fontSize: 11.5,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? C.brand700 : C.ink500,
-          );
-        }),
-        iconTheme: WidgetStateProperty.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
-          return IconThemeData(
-            size: 23,
-            color: selected ? C.brand700 : C.ink500,
-          );
-        }),
       ),
 
       // The add-something buttons (alert, link, history entry) in the brand
@@ -214,7 +192,7 @@ abstract final class AppTheme {
       dialogTheme: const DialogThemeData(
         backgroundColor: C.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: R.brLg),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(16))),
         titleTextStyle: TextStyle(
           fontFamily: Fonts.display,
           fontSize: 18,
@@ -233,7 +211,7 @@ abstract final class AppTheme {
         backgroundColor: C.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(R.lg)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         showDragHandle: true,
       ),

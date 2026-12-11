@@ -10,6 +10,7 @@ import '../../../core/errors/api_exception.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/jf.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/models/models.dart';
 import '../../../routing/router.dart';
@@ -47,15 +48,12 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
     final applications = ref.watch(applicationsProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const BrandTitle('My applications'),
-        actions: const [NotificationBell(), SizedBox(width: Sp.x1)],
-      ),
+      appBar: const MainTopBar(),
       body: applications.when(
         loading: () => ListView.separated(
           padding: const EdgeInsets.all(Sp.x4),
           itemCount: 5,
-          separatorBuilder: (_, _) => const SizedBox(height: Sp.x3),
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (_, _) => const JobCardSkeleton(),
         ),
         error: (e, _) => ErrorView(
@@ -77,24 +75,19 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
             onRefresh: () async => ref.invalidate(applicationsProvider),
             child: ListView.separated(
               controller: _scroll,
-              padding: const EdgeInsets.all(Sp.x4),
+              padding: const EdgeInsets.fromLTRB(Sp.x4, 14, Sp.x4, Sp.x4),
               itemCount: page.items.length + 2,
-              separatorBuilder: (_, _) => const SizedBox(height: Sp.x3),
+              separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 14 : 10),
               itemBuilder: (context, i) {
                 if (i == 0) {
                   return PageHero(
-                    title: 'Your applications',
-                    subtitle: 'Track every job you have applied to, '
-                        'stage by stage.',
+                    title: 'My applications',
+                    subtitle: 'Every job you applied to, stage by stage',
                     icon: Icons.rocket_launch_rounded,
-                    pills: [
-                      // The server's total (rule 5), never items.length.
-                      (
-                        icon: Icons.send_rounded,
-                        text: '${page.total} '
-                            '${page.total == 1 ? 'application' : 'applications'}',
-                      ),
-                    ],
+                    // The server's total (rule 5), never items.length.
+                    count: groupIndian(page.total),
+                    countLabel: '${page.total} '
+                        '${page.total == 1 ? 'application' : 'applications'}',
                   );
                 }
                 if (i == page.items.length + 1) {
@@ -126,14 +119,20 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
 const _track = ['applied', 'viewed', 'shortlisted', 'interview', 'offered'];
 const _trackLabels = ['Applied', 'Viewed', 'Shortlisted', 'Interview', 'Offer'];
 
-Tone _stageTone(String stage) => switch (stage) {
-      'hired' || 'offered' => Tones.ok,
-      'interview' => Tones.violet,
-      'shortlisted' => Tones.brand,
-      'viewed' => Tones.sky,
-      'rejected' || 'withdrawn' =>
-        (wash: C.surfaceSunk, border: C.line, ink: C.ink600, solid: C.ink400),
-      _ => Tones.amber,
+/// A stage's pill, in the web's badge colours (`statusBadgeClass` in
+/// `format.ts`): applied and viewed info-blue, shortlisted onwards green,
+/// rejected red, withdrawn grey. Every pill carries its label as well.
+PillTone stagePillTone(String stage) => switch (stage) {
+      'shortlisted' || 'interview' || 'offered' || 'hired' => Pills.green,
+      'rejected' => (bg: C.bad50, fg: C.bad600),
+      'withdrawn' => Pills.grey,
+      _ => Pills.blue,
+    };
+
+/// The solid colour a stage fills the progress bar with.
+Color _stageSolid(String stage) => switch (stage) {
+      'shortlisted' || 'interview' || 'offered' || 'hired' => C.ok500,
+      _ => C.brand500,
     };
 
 class _ApplicationCard extends ConsumerWidget {
@@ -144,131 +143,128 @@ class _ApplicationCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final job = application.job;
     final company = job?.company?.name ?? 'Confidential';
-    final tone = _stageTone(application.status);
+    final where = job == null || job.location.isEmpty ? company : '$company · ${job.location}';
+    final changed = application.statusChangedAt;
+    final over = application.isWithdrawn || application.status == 'rejected';
 
-    return Material(
-      color: C.surface,
-      borderRadius: R.brLg,
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        // Filled: a shadow under an unfilled box shows through it, which is
-        // what made these cards render grey.
-        decoration: BoxDecoration(
-          color: C.surface,
-          borderRadius: R.brLg,
-          border: Border.all(color: C.line),
-          boxShadow: Shadows.sm,
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              child: Container(width: 4, color: tone.solid),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                InkWell(
-                  onTap: () => context.push(Routes.job(application.jobId)),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(Sp.x4 + 4, Sp.x4, Sp.x4, Sp.x3),
-                    child: Row(
+    final card = JfCard(
+      radius: R.brLg,
+      // The employer's tone, as on its job card.
+      edge: Tones.of(toneOf(job?.company?.name ?? '')).solid,
+      padding: const EdgeInsets.fromLTRB(Sp.x4, 14, 14, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => context.push(Routes.job(application.jobId)),
+            borderRadius: R.brMd,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  CompanyLogo(path: job?.company?.logoPath, name: company, size: 40),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        CompanyLogo(path: job?.company?.logoPath, name: company),
-                        const SizedBox(width: Sp.x3),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                job?.title ?? 'Job #${application.jobId}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(company, style: Theme.of(context).textTheme.bodySmall),
-                            ],
+                        Text(
+                          job?.title ?? 'Job #${application.jobId}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            height: 1.3,
+                            fontWeight: FontWeight.w600,
+                            color: C.brand500,
                           ),
                         ),
-                        const SizedBox(width: Sp.x2),
-                        Tag(
-                          labelFor(applicationStageLabels, application.status),
-                          background: tone.wash,
-                          foreground: tone.ink,
-                          border: tone.border,
+                        const SizedBox(height: 1),
+                        Text(
+                          where,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: C.ink500),
                         ),
                       ],
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Sp.x4 + 4, 0, Sp.x4, Sp.x3),
-                  child: _StageTracker(status: application.status),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Sp.x4 + 4, 0, Sp.x2, Sp.x2),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.event_available_rounded, size: 15, color: C.ink400),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Applied ${timeAgo(application.appliedAt)}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                      if (application.isActive)
-                        TextButton.icon(
-                          onPressed: () => _confirmWithdraw(context, ref, application),
-                          icon: const Icon(Icons.undo_rounded, size: 16),
-                          label: const Text('Withdraw'),
-                          style: TextButton.styleFrom(foregroundColor: C.ink500),
-                        ),
-                    ],
+                  const SizedBox(width: Sp.x2),
+                  JfStatusPill(
+                    label: labelFor(applicationStageLabels, application.status),
+                    tone: stagePillTone(application.status),
                   ),
-                ),
-                if (application.recruiterNote != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(Sp.x4 + 4, 0, Sp.x4, Sp.x4),
-                    child: Container(
-                      padding: const EdgeInsets.all(Sp.x3),
-                      decoration: BoxDecoration(
-                        color: Tones.sky.wash,
-                        borderRadius: R.brMd,
-                        border: Border.all(color: Tones.sky.border),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(Icons.chat_bubble_outline_rounded, size: 16, color: Tones.sky.ink),
-                          const SizedBox(width: Sp.x2),
-                          Expanded(
-                            // Untrusted text from a recruiter. Rendered as PLAIN
-                            // TEXT — never as markup.
-                            child: Text(
-                              application.recruiterNote!,
-                              style: const TextStyle(fontSize: 13.5, height: 1.45, color: C.ink700),
-                            ),
-                          ),
-                        ],
-                      ),
+                ],
+              ),
+            ),
+          ),
+          _StageTracker(status: application.status),
+          if (application.recruiterNote != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+              decoration: BoxDecoration(color: C.page, borderRadius: R.brMd),
+              // Untrusted text from a recruiter. Rendered as PLAIN TEXT — never
+              // as markup.
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(
+                      text: 'Recruiter note: ',
+                      style: TextStyle(fontWeight: FontWeight.w700, color: C.ink900),
                     ),
-                  ),
-              ],
+                    TextSpan(text: application.recruiterNote!),
+                  ],
+                ),
+                style: const TextStyle(fontSize: 12.5, height: 1.45, color: C.ink700),
+              ),
             ),
           ],
-        ),
+          const SizedBox(height: 10),
+          const JfDashedDivider(),
+          Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Sp.x2),
+                  child: Text(
+                    [
+                      'Applied ${niceDate(application.appliedAt)}',
+                      if (changed != null && !over) 'updated ${timeAgo(changed)}',
+                    ].join(' · '),
+                    style: const TextStyle(fontSize: 12, color: C.ink500),
+                  ),
+                ),
+              ),
+              if (application.isActive)
+                TextButton(
+                  onPressed: () => _confirmWithdraw(context, ref, application),
+                  style: TextButton.styleFrom(
+                    foregroundColor: C.bad600,
+                    padding: const EdgeInsets.symmetric(horizontal: Sp.x2),
+                    textStyle: const TextStyle(
+                      fontFamily: Fonts.body,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  child: const Text('Withdraw'),
+                ),
+            ],
+          ),
+        ],
       ),
     );
+
+    // A finished application recedes, as the web dims it.
+    return over ? Opacity(opacity: 0.8, child: card) : card;
   }
 }
 
-/// Where an application has got to, as five steps. Off the track (rejected,
-/// withdrawn) it says so plainly instead of drawing a stalled bar.
+/// Where an application has got to, as five segments with their labels. Off
+/// the track (rejected, withdrawn) it says so plainly instead of drawing a
+/// stalled bar.
 class _StageTracker extends StatelessWidget {
   const _StageTracker({required this.status});
   final String status;
@@ -276,50 +272,37 @@ class _StageTracker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (status == 'rejected' || status == 'withdrawn') {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: Sp.x3, vertical: Sp.x2),
-        decoration: BoxDecoration(color: C.surfaceSunk, borderRadius: R.brMd),
-        child: Text(
-          status == 'withdrawn'
-              ? 'You withdrew this application.'
-              : 'Not taken forward this time — keep going, the right role is out there.',
-          style: const TextStyle(fontSize: 12.5, color: C.ink600, height: 1.4),
-        ),
+      return Text(
+        status == 'withdrawn'
+            ? 'You withdrew this application.'
+            : 'Not taken forward this time — keep going, the right role is out there.',
+        style: const TextStyle(fontSize: 12.5, color: C.ink600, height: 1.4),
       );
     }
 
     final reached = status == 'hired' ? _track.length - 1 : _track.indexOf(status);
-    final tone = _stageTone(status);
+    final solid = _stageSolid(status);
+    final ink = stagePillTone(status).fg;
 
     return Column(
       children: [
         Row(
           children: [
             for (var i = 0; i < _track.length; i++) ...[
-              Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: i <= reached ? tone.solid : C.surface,
-                  border: Border.all(color: i <= reached ? tone.solid : C.lineStrong, width: 2),
-                ),
-                child: i <= reached
-                    ? const Icon(Icons.check_rounded, size: 11, color: Colors.white)
-                    : null,
-              ),
-              if (i < _track.length - 1)
-                Expanded(
-                  child: Container(
-                    height: 3,
-                    color: i < reached ? tone.solid : C.line,
+              if (i > 0) const SizedBox(width: 4),
+              Expanded(
+                child: Container(
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: i <= reached ? solid : C.line,
+                    borderRadius: BorderRadius.circular(3),
                   ),
                 ),
+              ),
             ],
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 5),
         // An equal share each, shrunk only if they must: at a large
         // accessibility font or a narrow phone the five labels overflowed
         // the card by 89px when laid out at their natural width.
@@ -340,7 +323,7 @@ class _StageTracker extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: i == reached ? FontWeight.w700 : FontWeight.w500,
-                      color: i <= reached ? tone.ink : C.ink400,
+                      color: i == reached ? ink : C.ink400,
                     ),
                   ),
                 ),

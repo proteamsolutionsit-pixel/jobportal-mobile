@@ -107,7 +107,6 @@ class _Header extends StatelessWidget {
     ];
 
     return GradientBanner(
-      layers: Gradients.band,
       padding: const EdgeInsets.all(Sp.x4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

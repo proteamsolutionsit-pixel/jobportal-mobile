@@ -10,13 +10,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/constants/enums.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/jf.dart';
 import '../../../core/widgets/states.dart';
+import '../../../data/models/models.dart';
 import '../../../routing/router.dart';
 import '../../../routing/shell.dart';
+import '../applications/applications_screen.dart';
 import '../authentication/auth_controller.dart';
 import '../jobs/job_card.dart';
 import '../jobs/jobs_controller.dart';
@@ -33,7 +37,13 @@ const atLeastShortlisted = {'shortlisted', 'interview', 'offered', 'hired'};
 /// the server's `total` (rule 5).
 const _deriveLimit = 100;
 
-typedef DashboardCounts = ({int applications, int shortlisted, bool shortlistedCapped, int saved});
+typedef DashboardCounts = ({
+  int applications,
+  int shortlisted,
+  bool shortlistedCapped,
+  int saved,
+  List<MyApplicationOut> recent,
+});
 
 final dashboardCountsProvider = FutureProvider.autoDispose<DashboardCounts>((ref) async {
   final repo = ref.watch(seekerRepositoryProvider);
@@ -47,6 +57,8 @@ final dashboardCountsProvider = FutureProvider.autoDispose<DashboardCounts>((ref
     // Past one page the derived figure is a floor, and says so (rule 5).
     shortlistedCapped: apps.total > apps.items.length,
     saved: saved.total,
+    // The newest few, in the order the server sent them (newest first).
+    recent: apps.items.take(3).toList(growable: false),
   );
 });
 
@@ -56,7 +68,6 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
-    final brand = ref.watch(brandingProvider).valueOrNull;
     final featured = ref.watch(homeJobsProvider);
     final suggested = ref.watch(suggestedJobsProvider);
     final profile = ref.watch(profileProvider);
@@ -74,14 +85,8 @@ class HomeScreen extends ConsumerWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(
-        // The logo, as the website's header shows it.
-        title: Semantics(
-          label: brand?.name ?? 'JobsFlood',
-          child: const BrandWordmark(height: 30),
-        ),
-        actions: const [NotificationBell(), SizedBox(width: Sp.x1)],
-      ),
+      appBar: const MainTopBar(),
+      floatingActionButton: JfAskButton(onPressed: () => context.push(Routes.assistant)),
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(homeJobsProvider);
@@ -90,61 +95,53 @@ class HomeScreen extends ConsumerWidget {
           ref.invalidate(dashboardCountsProvider);
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x4, Sp.x4, Sp.x6),
+          // Bottom room for the floating Ask pill, so it never covers the
+          // last card.
+          padding: const EdgeInsets.fromLTRB(Sp.x4, 14, Sp.x4, 88),
           children: [
-            // `.page-hero`: the web dashboard's greeting banner, with the
-            // search entry inside it.
-            GradientBanner(
-              layers: Gradients.hero,
+            // The web dashboard's greeting card, with the search entry in it.
+            JfGradientCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  JfHeadline(lead: 'Hi $firstName', fontSize: 24),
+                  const SizedBox(height: 2),
                   Text(
-                    'Hello, $firstName',
-                    style: const TextStyle(
-                      fontFamily: Fonts.display,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                      height: 1.25,
-                    ),
-                  ),
-                  const SizedBox(height: Sp.x1),
-                  Text(
-                    'Here is what is new for you today.',
+                    'Your applications and matching openings',
                     style: TextStyle(
                       fontSize: 14,
-                      color: Colors.white.withValues(alpha: 0.88),
+                      height: 1.35,
+                      color: Colors.white.withValues(alpha: 0.9),
                     ),
                   ),
-                  const SizedBox(height: Sp.x4),
+                  const SizedBox(height: 14),
 
                   // Search entry point. Tapping goes to the Jobs tab rather
                   // than opening a second search — one search screen, one
                   // filter state.
                   Material(
                     color: C.surface,
-                    borderRadius: R.brMd,
+                    borderRadius: R.brPill,
                     child: InkWell(
                       onTap: () => context.go(Routes.jobs),
-                      borderRadius: R.brMd,
+                      borderRadius: R.brPill,
                       child: SizedBox(
-                        height: Touch.primary + 6,
+                        height: Touch.primary,
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: Sp.x3),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Row(
                             children: [
-                              const Icon(Icons.search_rounded, size: 20, color: C.brand500),
-                              const SizedBox(width: Sp.x3),
+                              const Icon(Icons.search_rounded, size: 19, color: C.ink500),
+                              const SizedBox(width: Sp.x2),
                               // Expanded, not bare: at 390px the unconstrained
                               // Text overflowed the row by 156px. Found by
                               // running the flow tests at a real phone width.
                               Expanded(
                                 child: Text(
-                                  'Search jobs, skills or companies',
+                                  'Search jobs, skills, companies',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  style: const TextStyle(fontSize: 14, color: C.ink400),
                                 ),
                               ),
                             ],
@@ -156,15 +153,7 @@ class HomeScreen extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(height: Sp.x4),
-
-            _StatTiles(
-              completeness: profile.valueOrNull?.profileCompleteness,
-            ),
-            const SizedBox(height: Sp.x4),
-
-            const _AssistantCard(),
-            const SizedBox(height: Sp.x5),
+            const SizedBox(height: Sp.x3),
 
             // Profile completeness. Read from the server, never computed here —
             // it is rescored on every write and is a campaign-targeting filter,
@@ -174,14 +163,22 @@ class HomeScreen extends ConsumerWidget {
               data: (p) => p.profileCompleteness >= 100
                   ? const SizedBox.shrink()
                   : Padding(
-                      padding: const EdgeInsets.only(bottom: Sp.x5),
-                      child: _CompletenessCard(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: _CompletenessNudge(
                         percent: p.profileCompleteness,
                         hasResume: p.hasResume,
                       ),
                     ),
               orElse: () => const SizedBox.shrink(),
             ),
+
+            _StatTiles(
+              completeness: profile.valueOrNull?.profileCompleteness,
+            ),
+            const SizedBox(height: 14),
+
+            const _RecentApplications(),
+            const SizedBox(height: Sp.x5),
 
             _Rail(
               title: 'Featured jobs',
@@ -204,7 +201,7 @@ class HomeScreen extends ConsumerWidget {
             // The directory is a browse surface, not a setting, so it
             // lives here rather than under Settings. There is no room for
             // a sixth bottom tab.
-            _BrowseCompanies(),
+            const _BrowseCompanies(),
           ],
         ),
       ),
@@ -212,69 +209,57 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class _CompletenessCard extends StatelessWidget {
-  const _CompletenessCard({required this.percent, required this.hasResume});
+/// The amber nudge: the server's completeness on a red→orange ring, one line
+/// on why it matters, and the way to fix it.
+class _CompletenessNudge extends StatelessWidget {
+  const _CompletenessNudge({required this.percent, required this.hasResume});
 
   final int percent;
   final bool hasResume;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(Sp.x4),
-      decoration: BoxDecoration(
-        color: C.brand50,
-        borderRadius: R.brLg,
-        border: Border.all(color: C.brand100),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    const wash = Color(0xFFFFF8E6);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        JfCard(
+          color: wash,
+          borderColor: const Color(0xFFF5E2B0),
+          radius: R.brLg,
+          edge: C.amber500,
+          padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x3, Sp.x3, Sp.x3),
+          child: Row(
             children: [
+              JfRing(percent: percent, center: wash),
+              const SizedBox(width: Sp.x3),
               Expanded(
-                child: Text(
-                  'Your profile is $percent% complete',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              Text(
-                '$percent%',
-                style: const TextStyle(
-                  fontFamily: Fonts.display,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: C.brand700,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'Your profile is $percent% complete. ',
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: C.ink900),
+                      ),
+                      TextSpan(
+                        text: hasResume
+                            ? 'Recruiters filter on experience, CTC and skills.'
+                            : 'Adding your CV makes the biggest difference.',
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(fontSize: 13, height: 1.4, color: C.ink700),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: Sp.x3),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(R.pill),
-            child: LinearProgressIndicator(
-              value: percent / 100,
-              minHeight: 6,
-              backgroundColor: C.brand100,
-            ),
-          ),
-          const SizedBox(height: Sp.x3),
-          Text(
-            hasResume
-                ? 'A fuller profile means more recruiters find you.'
-                : 'Adding your CV makes the biggest difference.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: Sp.x3),
-          SizedBox(
-            height: Touch.min + 4,
-            child: FilledButton(
-              onPressed: () => context.go(Routes.profile),
-              child: Text(hasResume ? 'Complete profile' : 'Upload your CV'),
-            ),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 10),
+        PrimaryButton(
+          label: hasResume ? 'Complete profile' : 'Upload your CV',
+          onPressed: () => context.go(Routes.profile),
+        ),
+      ],
     );
   }
 }
@@ -297,14 +282,11 @@ class _Rail extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-            ),
-            if (onSeeAll != null)
-              TextButton(onPressed: onSeeAll, child: const Text('See all')),
-          ],
+        JfSectionTitle(
+          title,
+          trailing: onSeeAll == null
+              ? null
+              : TextButton(onPressed: onSeeAll, child: const Text('See all')),
         ),
         const SizedBox(height: Sp.x2),
         jobs.when(
@@ -318,13 +300,8 @@ class _Rail extends ConsumerWidget {
           error: (e, _) => ErrorView(error: e),
           data: (list) {
             if (list.isEmpty) {
-              return Container(
+              return JfCard(
                 padding: const EdgeInsets.all(Sp.x4),
-                decoration: BoxDecoration(
-                  color: C.surface,
-                  borderRadius: R.brLg,
-                  border: Border.all(color: C.line),
-                ),
                 child: Text(
                   emptyMessage ?? 'Nothing to show yet.',
                   style: Theme.of(context).textTheme.bodyMedium,
@@ -335,7 +312,7 @@ class _Rail extends ConsumerWidget {
               children: [
                 for (final job in list.take(5))
                   Padding(
-                    padding: const EdgeInsets.only(bottom: Sp.x3),
+                    padding: const EdgeInsets.only(bottom: 10),
                     child: JobCard(
                       job: job,
                       onTap: () => context.push(Routes.job(job.id as int)),
@@ -346,6 +323,110 @@ class _Rail extends ConsumerWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// The newest applications, as the web dashboard lists them: employer tile,
+/// title, employer and date, and the stage in its colour.
+class _RecentApplications extends ConsumerWidget {
+  const _RecentApplications();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final recent = ref.watch(dashboardCountsProvider).valueOrNull?.recent;
+    if (recent == null) return const SizedBox.shrink();
+
+    return JfCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Recent applications',
+                    style: TextStyle(
+                      fontFamily: Fonts.display,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: C.ink900,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => context.go(Routes.applications),
+                  child: const Text('View all'),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          if (recent.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                'Jobs you apply to will appear here.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            )
+          else
+            for (final a in recent) _RecentRow(application: a),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentRow extends StatelessWidget {
+  const _RecentRow({required this.application});
+  final MyApplicationOut application;
+
+  @override
+  Widget build(BuildContext context) {
+    final job = application.job;
+    final company = job?.company?.name ?? 'Confidential';
+    return InkWell(
+      onTap: () => context.push(Routes.job(application.jobId)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: Sp.x3),
+        child: Row(
+          children: [
+            CompanyLogo(path: job?.company?.logoPath, name: company, size: 36),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    job?.title ?? 'Job #${application.jobId}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: C.brand500,
+                    ),
+                  ),
+                  Text(
+                    '$company · ${niceDate(application.appliedAt)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: C.ink500),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: Sp.x2),
+            JfStatusPill(
+              label: labelFor(applicationStageLabels, application.status),
+              tone: stagePillTone(application.status),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -362,39 +443,28 @@ class _BrowseCompanies extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
 
-    return Material(
-      color: C.brand50,
-      borderRadius: R.brLg,
-      child: InkWell(
-        borderRadius: R.brLg,
-        onTap: () => context.push(Routes.companies),
-        child: Container(
-          padding: const EdgeInsets.all(Sp.x4),
-          decoration: BoxDecoration(
-            borderRadius: R.brLg,
-            border: Border.all(color: C.brand100),
-          ),
-          child: Row(
-            children: [
-              ToneBadge(icon: Icons.domain_rounded, tone: Tones.sky),
-              const SizedBox(width: Sp.x3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Browse companies', style: text.titleSmall),
-                    const SizedBox(height: 2),
-                    Text(
-                      'See who is hiring and what they have open',
-                      style: text.bodySmall,
-                    ),
-                  ],
+    return JfCard(
+      onTap: () => context.push(Routes.companies),
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          ToneBadge(icon: Icons.domain_rounded, tone: Tones.sky, size: 36),
+          const SizedBox(width: Sp.x3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Browse companies', style: text.titleSmall),
+                const SizedBox(height: 2),
+                Text(
+                  'See who is hiring and what they have open',
+                  style: text.bodySmall,
                 ),
-              ),
-              const Icon(Icons.chevron_right_rounded, color: C.brand600),
-            ],
+              ],
+            ),
           ),
-        ),
+          const Icon(Icons.chevron_right_rounded, color: C.brand600),
+        ],
       ),
     );
   }
@@ -414,7 +484,7 @@ class _StatTiles extends ConsumerWidget {
       StatTile(
         label: 'Applications',
         value: counts == null ? null : groupIndian(counts.applications),
-        icon: Icons.send_rounded,
+        icon: Icons.near_me_rounded,
         tone: Tones.brand,
         onTap: () => context.go(Routes.applications),
       ),
@@ -423,7 +493,7 @@ class _StatTiles extends ConsumerWidget {
         value: counts == null
             ? null
             : '${groupIndian(counts.shortlisted)}${counts.shortlistedCapped ? '+' : ''}',
-        icon: Icons.verified_rounded,
+        icon: Icons.star_rounded,
         tone: Tones.ok,
         onTap: () => context.go(Routes.applications),
       ),
@@ -437,13 +507,8 @@ class _StatTiles extends ConsumerWidget {
       StatTile(
         label: 'Profile strength',
         value: completeness == null ? null : '$completeness%',
-        icon: Icons.insights_rounded,
+        icon: Icons.visibility_rounded,
         tone: Tones.teal,
-        note: completeness == null
-            ? null
-            : completeness! >= 80
-                ? 'Looking strong'
-                : 'Room to grow',
         onTap: () => context.go(Routes.profile),
       ),
     ];
@@ -451,67 +516,19 @@ class _StatTiles extends ConsumerWidget {
     return Column(
       children: [
         for (var row = 0; row < 2; row++) ...[
-          if (row > 0) const SizedBox(height: Sp.x3),
+          if (row > 0) const SizedBox(height: 10),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: tiles[row * 2]),
-                const SizedBox(width: Sp.x3),
+                const SizedBox(width: 10),
                 Expanded(child: tiles[row * 2 + 1]),
               ],
             ),
           ),
         ],
       ],
-    );
-  }
-}
-
-/// The way into the assistant: a violet-tinted card, since it is the one
-/// thing on this screen that talks back.
-class _AssistantCard extends StatelessWidget {
-  const _AssistantCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final t = Tones.violet;
-
-    return Material(
-      color: t.wash,
-      borderRadius: R.brLg,
-      child: InkWell(
-        borderRadius: R.brLg,
-        onTap: () => context.push(Routes.assistant),
-        child: Container(
-          padding: const EdgeInsets.all(Sp.x4),
-          decoration: BoxDecoration(
-            borderRadius: R.brLg,
-            border: Border.all(color: t.border),
-          ),
-          child: Row(
-            children: [
-              ToneBadge(icon: Icons.auto_awesome_rounded, tone: t),
-              const SizedBox(width: Sp.x3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Ask the assistant', style: text.titleSmall),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Find jobs, check your profile, track applications',
-                      style: text.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: t.ink),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -83,6 +83,23 @@ abstract final class C {
   static const surfaceAlt = Color(0xFFFBFBFD);
   static const line = Color(0xFFE7E7F1);
   static const lineStrong = Color(0xFFD3D4E3);
+
+  // --- redesign (Dec 2026), from docs/design/mobile-redesign-2026-12 -------
+  /// The page ground behind every card — the web's body colour.
+  static const page = Color(0xFFF5F5F8);
+
+  /// Field and outline-pill borders.
+  static const field = Color(0xFFC9CBDA);
+
+  /// The hero gradient's violet end.
+  static const indigo = Color(0xFF6A5CF6);
+
+  /// The highlight word on a gradient headline. 13:1 on the navy, and above
+  /// 4.5:1 on brand-600 at headline size.
+  static const mint = Color(0xFF7EF29A);
+
+  /// The sign-in family's dark top.
+  static const night = Color(0xFF0B1430);
 }
 
 /// One decorative tone: a wash, a border for it, readable text on it, and the
@@ -122,62 +139,49 @@ abstract final class Tones {
   static const ok = (wash: C.ok50, border: Color(0xFFC9EBCB), ink: C.ok600, solid: C.ok500);
 }
 
-/// The two gradients the web's seeker pages are built around.
+/// The redesign gradients (docs/design/mobile-redesign-2026-12).
 abstract final class Gradients {
-  /// `.page-hero` — the greeting banner: brand blue with a violet glow at the
-  /// top right.
-  static const hero = [
-    LinearGradient(
-      begin: Alignment(-1, -0.4),
-      end: Alignment(1, 0.4),
-      colors: [C.brand600, C.brand500, C.brand400],
-      stops: [0, 0.46, 1],
-    ),
-    RadialGradient(
-      center: Alignment(0.8, -0.92),
-      radius: 1.2,
-      colors: [Color(0x6B8951FF), Color(0x008951FF)],
-      stops: [0, 0.6],
-    ),
-  ];
-
-  /// The hero's base layer alone, for a plain [BoxDecoration] that cannot
-  /// stack layers (a header strip).
-  static const hero0 = LinearGradient(
-    begin: Alignment(-1, -0.4),
-    end: Alignment(1, 0.4),
-    colors: [C.brand600, C.brand500, C.brand400],
-    stops: [0, 0.46, 1],
+  /// The redesign's hero: 110deg brand-600 → brand-500 → indigo, laid over a
+  /// solid brand-500 with the dot grid between (see `JfGradientCard`).
+  static const brand = LinearGradient(
+    begin: Alignment(-0.94, -0.34),
+    end: Alignment(0.94, 0.34),
+    colors: [Color(0xF21E4BD8), Color(0xBF275DF5), Color(0xD96A5CF6)],
+    stops: [0, 0.55, 1],
   );
 
-  /// `.profhead__band` — the profile header: blue with pink, violet and teal
-  /// glows.
-  static const band = [
-    LinearGradient(
-      begin: Alignment(-1, -0.3),
-      end: Alignment(1, 0.3),
-      colors: [C.brand600, C.brand400, C.brand300],
-      stops: [0, 0.6, 1],
-    ),
-    RadialGradient(
-      center: Alignment(-0.84, 1.4),
-      radius: 0.9,
-      colors: [Color(0x8CE0417A), Color(0x00E0417A)],
-      stops: [0, 0.7],
-    ),
-    RadialGradient(
-      center: Alignment(0.84, -1.4),
-      radius: 1.0,
-      colors: [Color(0xA68951FF), Color(0x008951FF)],
-      stops: [0, 0.7],
-    ),
-    RadialGradient(
-      center: Alignment(0, 1.8),
-      radius: 0.8,
-      colors: [Color(0x730E9B93), Color(0x000E9B93)],
-      stops: [0, 0.7],
-    ),
-  ];
+  /// The same sweep ending in a lighter blue, for full-bleed bands (Jobs).
+  static const band2 = LinearGradient(
+    begin: Alignment(-0.94, -0.34),
+    end: Alignment(0.94, 0.34),
+    colors: [C.brand600, C.brand500, C.brand400],
+    stops: [0, 0.55, 1],
+  );
+
+  /// The sign-in family's dark top: navy into brand blue.
+  static const night = LinearGradient(
+    begin: Alignment(-0.35, -1),
+    end: Alignment(0.35, 1),
+    colors: [C.night, C.brand800, C.brand500],
+    stops: [0, 0.55, 1],
+  );
+
+  /// The 4px bar beside a section title.
+  static const bar = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [C.brand500, C.violet500],
+  );
+
+  /// The floating Ask pill.
+  static const ask = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF5B6CF9), C.violet500],
+  );
+
+  /// Profile strength fill.
+  static const strength = LinearGradient(colors: [C.bad500, Color(0xFFF0802E)]);
 }
 
 /// Spacing scale — `--sp-1` … `--sp-8`.
@@ -197,11 +201,13 @@ abstract final class R {
   static const sm = 4.0;
   static const md = 8.0;
   static const lg = 12.0;
+  static const xl = 14.0;
   static const pill = 999.0;
 
   static const brSm = BorderRadius.all(Radius.circular(sm));
   static const brMd = BorderRadius.all(Radius.circular(md));
   static const brLg = BorderRadius.all(Radius.circular(lg));
+  static const brXl = BorderRadius.all(Radius.circular(xl));
   static const brPill = BorderRadius.all(Radius.circular(pill));
 }
 
@@ -215,6 +221,11 @@ abstract final class Shadows {
   ];
   static const lg = [
     BoxShadow(color: Color(0x1F10151F), blurRadius: 28, offset: Offset(0, 8)),
+  ];
+
+  /// The redesign's card shadow: `0 1px 3px rgba(18,18,36,.04)`.
+  static const card = [
+    BoxShadow(color: Color(0x0A121224), blurRadius: 3, offset: Offset(0, 1)),
   ];
 }
 

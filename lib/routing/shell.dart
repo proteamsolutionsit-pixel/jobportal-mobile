@@ -7,6 +7,9 @@ import 'package:go_router/go_router.dart';
 
 import '../core/providers.dart';
 import '../core/theme/tokens.dart';
+import '../core/widgets/common.dart';
+import '../core/widgets/jf.dart';
+import '../features/jobseeker/authentication/auth_controller.dart';
 import 'router.dart';
 
 /// Unread count for the bell. Refreshed on demand rather than polled — **there
@@ -29,31 +32,28 @@ class AppShell extends ConsumerWidget {
   final String location;
   final Widget child;
 
-  /// Each tab wears its own colour, like the web's coloured menu icons —
-  /// Home brand blue, Jobs violet, Applied green, Saved pink, Profile teal.
-  static const _tabs = <({String path, IconData icon, IconData active, String label, int tone})>[
-    (path: Routes.home, icon: Icons.home_outlined, active: Icons.home_rounded, label: 'Home', tone: 1),
-    (path: Routes.jobs, icon: Icons.travel_explore_rounded, active: Icons.travel_explore_rounded, label: 'Jobs', tone: 2),
+  /// The web nav's five destinations and order. "Dashboard" is the web's word
+  /// for the home tab; the route stays `/home`.
+  static const _tabs = <({String path, IconData icon, IconData active, String label})>[
+    (path: Routes.home, icon: Icons.home_outlined, active: Icons.home_rounded, label: 'Dashboard'),
+    (path: Routes.jobs, icon: Icons.search_rounded, active: Icons.search_rounded, label: 'Jobs'),
     (
       path: Routes.applications,
-      icon: Icons.task_outlined,
-      active: Icons.task_rounded,
-      label: 'Applied',
-      tone: 6,
+      icon: Icons.article_outlined,
+      active: Icons.article_rounded,
+      label: 'Applications',
     ),
     (
       path: Routes.saved,
-      icon: Icons.bookmark_outline_rounded,
-      active: Icons.bookmark_rounded,
+      icon: Icons.star_outline_rounded,
+      active: Icons.star_rounded,
       label: 'Saved',
-      tone: 5,
     ),
     (
       path: Routes.profile,
       icon: Icons.person_outline_rounded,
       active: Icons.person_rounded,
       label: 'Profile',
-      tone: 3,
     ),
   ];
 
@@ -74,47 +74,20 @@ class AppShell extends ConsumerWidget {
       },
       child: Scaffold(
         body: SafeArea(top: false, child: child),
-        bottomNavigationBar: NavigationBarTheme(
-          // copyWith, not a fresh theme: a bare NavigationBarThemeData
-          // replaces the app's, and the bar lost its white ground and height.
-          data: Theme.of(context).navigationBarTheme.copyWith(
-            indicatorColor: Tones.of(_tabs[_index].tone).wash,
-            labelTextStyle: WidgetStateProperty.resolveWith((states) {
-              final selected = states.contains(WidgetState.selected);
-              return TextStyle(
-                fontFamily: Fonts.body,
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? Tones.of(_tabs[_index].tone).ink : C.ink500,
-              );
-            }),
-          ),
-          child: NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: (i) {
-              if (i == _index) return;
-              context.go(_tabs[i].path);
-            },
-            destinations: [
-              for (var i = 0; i < _tabs.length; i++)
-                NavigationDestination(
-                  // Coloured even when not selected, a little softer.
-                  icon: Icon(
-                    _tabs[i].icon,
-                    color: Tones.of(_tabs[i].tone).solid.withValues(alpha: 0.7),
-                  ),
-                  selectedIcon: Icon(_tabs[i].active, color: Tones.of(_tabs[i].tone).solid),
-                  label: _tabs[i].label,
-                ),
-            ],
-          ),
+        bottomNavigationBar: JfBottomNav(
+          items: [for (final t in _tabs) (icon: t.icon, active: t.active, label: t.label)],
+          selectedIndex: _index,
+          onSelected: (i) {
+            if (i == _index) return;
+            context.go(_tabs[i].path);
+          },
         ),
       ),
     );
   }
 }
 
-/// The bell, with its unread badge. Shown in each tab's app bar.
+/// The bell, amber, with its red unread badge. Shown in each tab's app bar.
 class NotificationBell extends ConsumerWidget {
   const NotificationBell({super.key});
 
@@ -125,39 +98,36 @@ class NotificationBell extends ConsumerWidget {
     return Semantics(
       label: unread > 0 ? 'Notifications, $unread unread' : 'Notifications',
       button: true,
+      excludeSemantics: true,
       child: IconButton(
         onPressed: () => context.push(Routes.notifications),
+        constraints: const BoxConstraints(minWidth: Touch.primary, minHeight: Touch.primary),
         icon: Stack(
           clipBehavior: Clip.none,
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: Tones.amber.wash,
-                borderRadius: R.brMd,
-                border: Border.all(color: Tones.amber.border),
-              ),
-              child: Icon(Icons.notifications_rounded, size: 20, color: Tones.amber.solid),
-            ),
+            const Icon(Icons.notifications_rounded, size: 25, color: C.amber500),
             if (unread > 0)
               Positioned(
-                right: -3,
-                top: -3,
+                right: -6,
+                top: -5,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                  constraints: const BoxConstraints(minWidth: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: C.cta500,
                     borderRadius: BorderRadius.circular(R.pill),
+                    border: Border.all(color: Colors.white, width: 1.5),
                   ),
                   child: Text(
                     unread > 99 ? '99+' : '$unread',
                     textAlign: TextAlign.center,
+                    textScaler: TextScaler.noScaling,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
+                      height: 1.2,
                     ),
                   ),
                 ),
@@ -165,6 +135,54 @@ class NotificationBell extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The signed-in person as the web header draws them: a red-orange disc with
+/// their initials. Opens the profile.
+///
+/// Initials only, from the session's own user: reading the photograph would
+/// fetch the whole profile on every tab just to draw a 36px circle.
+class UserAvatarButton extends ConsumerWidget {
+  const UserAvatarButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = ref.watch(currentUserProvider)?.fullName ?? '';
+    return Semantics(
+      label: 'My profile',
+      button: true,
+      excludeSemantics: true,
+      child: InkResponse(
+        onTap: () => context.go(Routes.profile),
+        radius: 24,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Avatar(name: name, size: 36),
+        ),
+      ),
+    );
+  }
+}
+
+/// The main tabs' app bar: wordmark left, bell and avatar right.
+class MainTopBar extends ConsumerWidget implements PreferredSizeWidget {
+  const MainTopBar({super.key, this.actions});
+
+  /// Replaces the bell-and-avatar pair (the Profile tab shows Settings in
+  /// place of the avatar).
+  final List<Widget>? actions;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(56);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = ref.watch(brandingProvider).valueOrNull?.name ?? 'JobsFlood';
+    return JfTopBar(
+      brandName: name,
+      actions: actions ?? const [NotificationBell(), SizedBox(width: Sp.x1), UserAvatarButton()],
     );
   }
 }

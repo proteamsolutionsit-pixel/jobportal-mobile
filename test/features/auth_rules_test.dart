@@ -252,7 +252,7 @@ void main() {
 
       await tester.enterText(find.byType(TextFormField).first, 'hr@acme.com');
       await tester.enterText(find.byType(TextFormField).last, 'pw-123456');
-      final button = find.widgetWithText(FilledButton, 'Sign in');
+      final button = find.widgetWithText(FilledButton, 'Login');
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
       await tester.tap(button);

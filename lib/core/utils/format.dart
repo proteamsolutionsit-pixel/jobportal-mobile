@@ -319,3 +319,43 @@ int toneOf(String? text, {int count = 8}) {
   }
   return (h % count) + 1;
 }
+
+/// Two letters for an initials tile or avatar. Port of `initials()` in
+/// `frontend/src/lib/format.ts`: bracketed asides dropped, words that do not
+/// start with a letter skipped, one word gives its first two letters, more
+/// give first and last initials — so "Tata Digital" is "TD" on both sides.
+String initials(String? name) {
+  final cleaned = (name ?? '').replaceAll(RegExp(r'[(\[{][^)\]}]*[)\]}]?'), ' ');
+  final parts = cleaned
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty && RegExp(r'^\p{L}', unicode: true).hasMatch(p))
+      .toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) {
+    final p = parts.first;
+    return (p.length <= 2 ? p : p.substring(0, 2)).toUpperCase();
+  }
+  return (parts.first[0] + parts.last[0]).toUpperCase();
+}
+
+/// A one-paragraph preview. Port of `excerpt()` in `format.ts`: tags stripped,
+/// the common entities decoded, whitespace collapsed, and a cut on a word
+/// boundary when one falls in the last 40%.
+String excerpt(String? text, {int chars = 160, String ellipsis = '…'}) {
+  final t = (text ?? '')
+      .replaceAll(RegExp(r'<[^>]*>'), '')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll(RegExp(r'&#0*39;|&apos;'), "'")
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&amp;', '&')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (t.length <= chars) return t;
+  var cut = t.substring(0, chars);
+  final sp = cut.lastIndexOf(' ');
+  if (sp != -1 && sp > chars * 0.6) cut = cut.substring(0, sp);
+  return '$cut$ellipsis';
+}

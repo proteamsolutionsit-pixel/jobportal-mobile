@@ -56,7 +56,7 @@ class _CompaniesScreenState extends ConsumerState<CompaniesScreen> {
         children: [
           // The search on the brand gradient, as on the Jobs tab.
           DecoratedBox(
-            decoration: const BoxDecoration(gradient: Gradients.hero0),
+            decoration: const BoxDecoration(gradient: Gradients.band2),
             child: Padding(
             padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x2, Sp.x4, Sp.x4),
             child: TextField(

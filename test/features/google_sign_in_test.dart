@@ -114,7 +114,7 @@ void main() {
       await tester.pumpWidget(h.widget);
       await settle(tester);
 
-      expect(find.text('Continue with Google'), findsNothing);
+      expect(find.text('Sign in with Google'), findsNothing);
       // The password door is unaffected — with Google off, it is the only one.
       expect(find.text('Forgot password?'), findsOneWidget);
     });
@@ -130,7 +130,7 @@ void main() {
       await tester.pumpWidget(h.widget);
       await settle(tester);
 
-      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('Sign in with Google'), findsOneWidget);
     });
 
     testWidgets('hidden when the providers call fails', (tester) async {
@@ -141,7 +141,7 @@ void main() {
       await tester.pumpWidget(h.widget);
       await settle(tester);
 
-      expect(find.text('Continue with Google'), findsNothing);
+      expect(find.text('Sign in with Google'), findsNothing);
     });
   });
 
@@ -169,7 +169,7 @@ void main() {
 
       await tester.pumpWidget(h.widget);
       await settle(tester);
-      await tapButton(tester, 'Continue with Google');
+      await tapButton(tester, 'Sign in with Google');
       await settle(tester);
 
       expect(google.calls, 1);
@@ -188,13 +188,13 @@ void main() {
 
       await tester.pumpWidget(h.widget);
       await settle(tester);
-      await tapButton(tester, 'Continue with Google');
+      await tapButton(tester, 'Sign in with Google');
       await settle(tester);
 
       // Backing out is a decision, not a fault. Nothing may be shown, and the
       // button must be usable again.
       expect(find.byType(SnackBar), findsNothing);
-      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('Sign in with Google'), findsOneWidget);
     });
 
     testWidgets('a server refusal is shown as the server worded it',
@@ -216,7 +216,7 @@ void main() {
 
       await tester.pumpWidget(h.widget);
       await settle(tester);
-      await tapButton(tester, 'Continue with Google');
+      await tapButton(tester, 'Sign in with Google');
       await settle(tester);
 
       expect(find.textContaining('No account for'), findsOneWidget);

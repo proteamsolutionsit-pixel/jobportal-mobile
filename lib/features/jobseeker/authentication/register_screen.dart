@@ -27,6 +27,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/common.dart';
 import '../../../core/widgets/states.dart';
 import '../../../routing/router.dart';
 import 'auth_backdrop.dart';
@@ -84,8 +85,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final formOk = _form.currentState!.validate();
     // The server's own sentence for the same refusal, so the copy does not
     // change depending on which side noticed first.
-    setState(() => _termsError =
-        _acceptTerms ? null : 'Please accept the terms and conditions.');
+    setState(() => _termsError = _acceptTerms ? null : 'Please accept the terms and conditions.');
     if (!formOk || !_acceptTerms) return;
 
     setState(() {
@@ -96,7 +96,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     });
 
     try {
-      await ref.read(authControllerProvider.notifier).register(
+      await ref
+          .read(authControllerProvider.notifier)
+          .register(
             fullName: _name.text.trim(),
             email: _email.text.trim(),
             password: _password.text,
@@ -132,39 +134,53 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final name = ref.watch(brandingProvider).valueOrNull?.name ?? 'JobsFlood';
-    final wide =
-        MediaQuery.sizeOf(context).width >= AuthLayout.wideBreakpoint;
 
-    return AuthLayout(
+    return AuthScaffold(
       onBack: () => context.canPop() ? context.pop() : context.go(Routes.login),
-      hero: Column(
+      top: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AuthLogo(name: name, size: 38),
-          const SizedBox(height: Sp.x4),
-          Semantics(
-            header: true,
-            child: AuthHeadline(
-              lead: 'Create your ',
-              highlight: 'free',
-              tail: ' account',
-              fontSize: wide ? 40 : 28,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              // A Wrap: at a large text size the pill drops under the logo
+              // rather than squeezing it.
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Sp.x3,
+              runSpacing: 10,
+              children: [
+                AuthLogoBadge(name: name),
+                const AuthAiPill(label: 'Free for candidates'),
+              ],
             ),
           ),
-          const SizedBox(height: Sp.x2),
+          const SizedBox(height: 14),
+          const AuthHeadline(lead: 'Create your ', highlight: 'free', tail: ' account'),
+          const SizedBox(height: 4),
           const Text(
             'Join in under a minute. Add your CV and the rest of your profile '
             'afterwards.',
-            style: TextStyle(fontSize: 14.5, height: 1.45, color: AuthColors.soft),
+            style: TextStyle(fontSize: 13.5, height: 1.4, color: AuthColors.soft),
           ),
         ],
       ),
-      heroBelowOnPhone: wide ? const TrustPoints() : null,
-      card: AuthCard(child: _formBody(context)),
-      below: AuthSwitchLine(
-        prompt: 'Already have an account?',
-        action: 'Sign in',
-        onPressed: () => context.go(Routes.login),
+      sheet: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const AuthSheetHeading(
+            eyebrow: 'AI-POWERED JOB MATCHING',
+            title: 'Register as a job seeker',
+          ),
+          const SizedBox(height: Sp.x4),
+          _formBody(context),
+          const SizedBox(height: Sp.x2),
+          AuthSwitchLine(
+            prompt: 'Already have an account?',
+            action: 'Sign in',
+            onPressed: () => context.go(Routes.login),
+          ),
+        ],
       ),
     );
   }
@@ -176,10 +192,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_error != null) ...[
-            InlineError(_error!),
-            const SizedBox(height: Sp.x4),
-          ],
+          if (_error != null) ...[InlineError(_error!), const SizedBox(height: Sp.x4)],
 
           TextFormField(
             controller: _name,
@@ -208,9 +221,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             ),
             validator: (v) =>
                 _fieldErrors['email'] ??
-                ((v == null || v.trim().isEmpty)
-                    ? 'Enter your email address.'
-                    : null),
+                ((v == null || v.trim().isEmpty) ? 'Enter your email address.' : null),
           ),
           const SizedBox(height: Sp.x4),
 
@@ -244,9 +255,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               suffixIcon: IconButton(
                 tooltip: _obscure ? 'Show password' : 'Hide password',
                 icon: Icon(
-                  _obscure
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
+                  _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
                   size: 20,
                 ),
                 onPressed: () => setState(() => _obscure = !_obscure),
@@ -285,8 +294,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           const SizedBox(height: Sp.x5),
 
           // ---- career stage ------------------------------------------------
-          Text('Where are you in your career?',
-              style: text.titleSmall?.copyWith(color: C.ink900)),
+          Text('Where are you in your career?', style: text.titleSmall?.copyWith(color: C.ink900)),
           const SizedBox(height: Sp.x2),
           SegmentedButton<bool>(
             key: const ValueKey('career-stage'),
@@ -326,10 +334,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     decoration: const InputDecoration(labelText: 'Years'),
                     items: [
                       for (var y = 0; y <= 40; y++)
-                        DropdownMenuItem(
-                          value: y,
-                          child: Text(y == 1 ? '1 year' : '$y years'),
-                        ),
+                        DropdownMenuItem(value: y, child: Text(y == 1 ? '1 year' : '$y years')),
                     ],
                     onChanged: (v) => setState(() => _years = v),
                   ),
@@ -343,10 +348,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     decoration: const InputDecoration(labelText: 'Months'),
                     items: [
                       for (var m = 0; m <= 11; m++)
-                        DropdownMenuItem(
-                          value: m,
-                          child: Text(m == 1 ? '1 month' : '$m months'),
-                        ),
+                        DropdownMenuItem(value: m, child: Text(m == 1 ? '1 month' : '$m months')),
                     ],
                     onChanged: (v) => setState(() => _months = v),
                   ),
@@ -390,11 +392,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ),
           const SizedBox(height: Sp.x4),
 
-          GradientButton(
-            label: 'Create account',
-            busy: _busy,
-            onPressed: _submit,
-          ),
+          PrimaryButton(label: 'Create account', cta: true, busy: _busy, onPressed: _submit),
         ],
       ),
     );
@@ -471,22 +469,12 @@ class _ConsentBox extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             detail!,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              height: 1.35,
-                              color: C.ink600,
-                            ),
+                            style: const TextStyle(fontSize: 12.5, height: 1.35, color: C.ink600),
                           ),
                         ],
                         if (error != null) ...[
                           const SizedBox(height: Sp.x1),
-                          Text(
-                            error!,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: C.bad600,
-                            ),
-                          ),
+                          Text(error!, style: const TextStyle(fontSize: 12.5, color: C.bad600)),
                         ],
                       ],
                     ),

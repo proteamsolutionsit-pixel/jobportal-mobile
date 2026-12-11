@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../config/environment.dart';
 import '../theme/tokens.dart';
 import '../utils/format.dart';
+import 'jf.dart';
 
 /// A small status or attribute chip.
 ///
@@ -27,22 +28,6 @@ class Tag extends StatelessWidget {
   final Color background;
   final Color foreground;
   final Color? border;
-
-  /// The tone map for an application stage. `withdrawn` and `rejected` are
-  /// deliberately neutral rather than red — a job hunt is hard enough without
-  /// the app shouting failure at somebody.
-  factory Tag.stage(String stage, String label) {
-    return switch (stage) {
-      'hired' => Tag(label, background: C.ok50, foreground: C.ok600),
-      'offered' => Tag(label, background: C.ok50, foreground: C.ok600),
-      'interview' => Tag(label, background: C.violet50, foreground: C.violet600),
-      'shortlisted' => Tag(label, background: C.brand50, foreground: C.brand700),
-      'viewed' => Tag(label, background: C.sky50, foreground: C.sky600),
-      'rejected' => Tag(label, background: C.surfaceSunk, foreground: C.ink600),
-      'withdrawn' => Tag(label, background: C.surfaceSunk, foreground: C.ink500),
-      _ => Tag(label, background: C.surfaceSunk, foreground: C.ink700),
-    };
-  }
 
   /// A chip coloured by its own text — the web's `.chip--tN`, via [toneOf], so a
   /// skill is the same colour in the app and on the site.
@@ -106,30 +91,10 @@ class CompanyLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
-    // Each employer wears its own tone, as its card does on the web, so a
-    // list of logo-less companies is not a column of identical blue squares.
-    final tone = Tones.of(toneOf(name));
-
-    final fallback = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: tone.wash,
-        borderRadius: BorderRadius.circular(R.md),
-        border: Border.all(color: tone.border),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        initial,
-        style: TextStyle(
-          fontFamily: Fonts.display,
-          fontSize: size * 0.42,
-          fontWeight: FontWeight.w700,
-          color: tone.ink,
-        ),
-      ),
-    );
+    // A solid tile in the employer's own tone with white initials — the
+    // redesign's (and the web card's) mark, so a list of logo-less companies
+    // is not a column of identical squares.
+    final fallback = JfInitialsTile(name: name, size: size, radius: R.md);
 
     if (path == null || path!.isEmpty) return fallback;
 
@@ -157,29 +122,19 @@ class Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty);
-    final initials = parts.isEmpty
-        ? '?'
-        : parts.take(2).map((s) => s[0].toUpperCase()).join();
-
-    // The web's initials avatar: a violet-to-brand disc with white letters.
+    // The redesign's initials avatar: a red-orange disc with white letters,
+    // as the web header draws the signed-in user.
     final fallback = Container(
       width: size,
       height: size,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [C.violet500, C.brand500],
-        ),
-      ),
+      decoration: const BoxDecoration(shape: BoxShape.circle, color: C.cta500),
       alignment: Alignment.center,
       child: Text(
-        initials,
+        initials(name),
+        textScaler: TextScaler.noScaling,
         style: TextStyle(
           fontFamily: Fonts.display,
-          fontSize: size * 0.34,
+          fontSize: size * 0.36,
           fontWeight: FontWeight.w700,
           color: Colors.white,
         ),
@@ -232,65 +187,38 @@ class SectionCard extends StatelessWidget {
   final VoidCallback? onAction;
   final IconData? icon;
 
-  /// When set, the icon sits on a solid badge of this tone and the header takes
-  /// a wash of it, as each section of the web profile does.
+  /// Kept for callers. The redesign draws every section title with the same
+  /// blue→violet bar (the web's `.jdh`), so [icon] and [tone] no longer paint.
   final Tone? tone;
   final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
-    final t = tone;
-    return Container(
-      decoration: BoxDecoration(
-        color: C.surface,
-        borderRadius: R.brLg,
-        border: Border.all(color: C.line),
-        boxShadow: t == null ? null : Shadows.sm,
-      ),
+    return JfCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            decoration: t == null
-                ? null
-                : BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [t.wash, C.surface],
-                      stops: const [0, 0.85],
-                    ),
-                    borderRadius:
-                        const BorderRadius.vertical(top: Radius.circular(R.lg)),
-                  ),
-            padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x3, Sp.x2, Sp.x3),
-            child: Row(
-              children: [
-                if (icon != null && t != null) ...[
-                  ToneBadge(icon: icon!, tone: t),
-                  const SizedBox(width: Sp.x3),
-                ] else if (icon != null) ...[
-                  Icon(icon, size: 18, color: C.ink600),
-                  const SizedBox(width: Sp.x2),
-                ],
-                Expanded(
-                  child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-                ),
-                if (actionLabel != null && onAction != null)
-                  // 32px floor — this is the control that measured 29px on the
-                  // web for the life of the project, because the audit's
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x3, Sp.x2, Sp.x2),
+            child: JfSectionTitle(
+              title,
+              trailing: actionLabel != null && onAction != null
+                  // 32px floor — this is the control that measured 29px on
+                  // the web for the life of the project, because the audit's
                   // selector excluded a bare <a>.
-                  TextButton(
-                    onPressed: onAction,
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, Touch.min),
-                      padding: const EdgeInsets.symmetric(horizontal: Sp.x3),
-                    ),
-                    child: Text(actionLabel!),
-                  ),
-              ],
+                  ? TextButton(
+                      onPressed: onAction,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, Touch.min),
+                        padding: const EdgeInsets.symmetric(horizontal: Sp.x3),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Text(actionLabel!),
+                    )
+                  : null,
             ),
           ),
-          const Divider(height: 1),
-          Padding(padding: padding, child: child),
+          Padding(padding: padding.copyWith(top: padding.top == 0 ? 0 : Sp.x1), child: child),
         ],
       ),
     );
@@ -365,9 +293,17 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    final glow = (cta ? C.cta500 : C.brand500).withValues(alpha: 0.3);
+    return Container(
       width: double.infinity,
       height: Touch.primary + 4,
+      // The pill's soft coloured shadow, as the designs draw it.
+      decoration: BoxDecoration(
+        borderRadius: R.brPill,
+        boxShadow: busy || onPressed == null
+            ? null
+            : [BoxShadow(color: glow, blurRadius: 20)],
+      ),
       child: FilledButton(
         onPressed: busy ? null : onPressed,
         style: cta
@@ -431,9 +367,6 @@ class ToneBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: tone.solid,
         borderRadius: R.brMd,
-        boxShadow: const [
-          BoxShadow(color: Color(0x2E10151F), blurRadius: 12, offset: Offset(0, 4)),
-        ],
       ),
       alignment: Alignment.center,
       child: Icon(icon, size: size * 0.53, color: Colors.white),
@@ -441,43 +374,28 @@ class ToneBadge extends StatelessWidget {
   }
 }
 
-/// A gradient panel — the web's `.page-hero` ([Gradients.hero]) and
-/// `.profhead__band` ([Gradients.band]). Layers paint bottom to top, the way a
-/// CSS `background:` list stacks (where the base gradient is written last).
+/// The brand gradient panel with its dot grid — the redesign's hero card.
+/// A thin name for [JfGradientCard], kept because a dozen screens build one.
 class GradientBanner extends StatelessWidget {
   const GradientBanner({
     super.key,
-    required this.layers,
     required this.child,
-    this.padding = const EdgeInsets.all(Sp.x5),
-    this.radius = R.brLg,
+    this.padding = const EdgeInsets.all(18),
+    this.radius = R.brXl,
   });
 
-  final List<Gradient> layers;
   final Widget child;
   final EdgeInsets padding;
   final BorderRadius radius;
 
   @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: radius,
-      child: Stack(
-        children: [
-          for (final g in layers)
-            Positioned.fill(
-              child: DecoratedBox(decoration: BoxDecoration(gradient: g)),
-            ),
-          Padding(padding: padding, child: child),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      JfGradientCard(padding: padding, radius: radius, child: child);
 }
 
 /// A coloured statistic tile — the web dashboard's `.tile.tile--{tone}`: a
-/// tinted wash, a solid icon badge, the label, then the figure in the tone's
-/// ink.
+/// tinted wash with a 4px edge in the tone, the label, the figure in the
+/// tone's ink, and a solid icon square top right.
 class StatTile extends StatelessWidget {
   const StatTile({
     super.key,
@@ -505,56 +423,80 @@ class StatTile extends StatelessWidget {
       button: onTap != null,
       label: value == null ? label : '$label: $value',
       excludeSemantics: true,
-      child: Material(
-        color: tone.wash,
-        borderRadius: R.brLg,
-        child: InkWell(
-          onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: tone.wash,
           borderRadius: R.brLg,
-          child: Container(
-            padding: const EdgeInsets.all(Sp.x3 + 2),
-            decoration: BoxDecoration(
-              borderRadius: R.brLg,
-              border: Border.all(color: tone.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          border: Border.all(color: tone.border),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: R.brLg,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Stack(
               children: [
-                ToneBadge(icon: icon, tone: tone, size: 32),
-                const SizedBox(height: Sp.x3),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, color: C.ink600),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Container(width: 4, color: tone.solid),
                 ),
-                const SizedBox(height: 4),
-                if (value == null)
-                  Container(
-                    width: 36,
-                    height: 22,
-                    decoration: BoxDecoration(color: tone.border, borderRadius: R.brSm),
-                  )
-                else
-                  Text(
-                    value!,
-                    style: TextStyle(
-                      fontFamily: Fonts.display,
-                      fontSize: 24,
-                      height: 1.1,
-                      fontWeight: FontWeight.w700,
-                      color: tone.ink,
-                    ),
+                Positioned(
+                  right: 10,
+                  top: 10,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(color: tone.solid, borderRadius: R.brMd),
+                    child: Icon(icon, size: 16, color: Colors.white),
                   ),
-                if (note != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    note!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11.5, color: C.ink500),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x3, Sp.x3, Sp.x3),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 36),
+                        child: Text(
+                          label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5, height: 1.3, color: C.ink700),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      if (value == null)
+                        Container(
+                          width: 36,
+                          height: 26,
+                          decoration: BoxDecoration(color: tone.border, borderRadius: R.brSm),
+                        )
+                      else
+                        Text(
+                          value!,
+                          style: TextStyle(
+                            fontFamily: Fonts.display,
+                            fontSize: 26,
+                            height: 1.15,
+                            fontWeight: FontWeight.w700,
+                            color: tone.ink,
+                          ),
+                        ),
+                      if (note != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          note!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5, color: C.ink500),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
+                ),
               ],
             ),
           ),
@@ -567,9 +509,10 @@ class StatTile extends StatelessWidget {
 /// One figure in a [PageHero]: the value bold, its label beside it.
 typedef HeroPill = ({IconData icon, String text});
 
-/// The gradient header at the top of a main tab — the web's `.page-hero`,
-/// with the page's own figures as pills. Every figure handed to it must come
-/// from the server (a `total`, never a list length).
+/// The gradient header at the top of a page — the redesign's hero card: the
+/// title and a line under it on the brand sweep, and on the right either the
+/// page's own count in a frosted square or the page's icon. Every figure
+/// handed to it must come from the server (a `total`, never a list length).
 class PageHero extends StatelessWidget {
   const PageHero({
     super.key,
@@ -578,6 +521,8 @@ class PageHero extends StatelessWidget {
     required this.icon,
     this.pills = const [],
     this.child,
+    this.count,
+    this.countLabel,
   });
 
   final String title;
@@ -588,39 +533,58 @@ class PageHero extends StatelessWidget {
   /// Anything else that belongs inside the banner — a search field.
   final Widget? child;
 
+  /// A figure for the frosted square ("3"), from the server's `total`.
+  final String? count;
+
+  /// What [count] counts, read aloud with it ("3 applications").
+  final String? countLabel;
+
   @override
   Widget build(BuildContext context) {
+    final square = Container(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: R.brLg,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+      ),
+      alignment: Alignment.center,
+      child: count == null
+          ? Icon(icon, color: Colors.white, size: 22)
+          : Text(
+              count!,
+              style: const TextStyle(
+                fontFamily: Fonts.display,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              ),
+            ),
+    );
+
     return GradientBanner(
-      layers: Gradients.hero,
-      padding: const EdgeInsets.all(Sp.x4 + 2),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: R.brMd,
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
-                ),
-                child: Icon(icon, color: Colors.white, size: 22),
-              ),
-              const SizedBox(width: Sp.x3),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontFamily: Fonts.display,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                        height: 1.2,
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontFamily: Fonts.display,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          height: 1.2,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -629,12 +593,17 @@ class PageHero extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13,
                         height: 1.35,
-                        color: Colors.white.withValues(alpha: 0.88),
+                        color: Colors.white.withValues(alpha: 0.9),
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: Sp.x3),
+              if (count != null && countLabel != null)
+                Semantics(label: countLabel, excludeSemantics: true, child: square)
+              else
+                ExcludeSemantics(child: square),
             ],
           ),
           if (pills.isNotEmpty) ...[
@@ -659,77 +628,25 @@ class _HeroPillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: Sp.x3, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
+        color: Colors.white.withValues(alpha: 0.14),
         borderRadius: R.brPill,
-        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(pill.icon, size: 14, color: Colors.white),
           const SizedBox(width: 6),
-          Text(
-            pill.text,
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A labelled fact on a tinted tile — salary, experience, location.
-class FactTile extends StatelessWidget {
-  const FactTile({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.tone,
-  });
-
-  final String label;
-  final String value;
-  final IconData icon;
-  final Tone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(Sp.x3),
-      decoration: BoxDecoration(
-        color: tone.wash,
-        borderRadius: R.brLg,
-        border: Border.all(color: tone.border),
-      ),
-      child: Row(
-        children: [
-          ToneBadge(icon: icon, tone: tone, size: 34),
-          const SizedBox(width: Sp.x3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: const TextStyle(fontSize: 11.5, color: C.ink600)),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    height: 1.25,
-                    fontWeight: FontWeight.w700,
-                    color: tone.ink,
-                  ),
-                ),
-              ],
+          Flexible(
+            child: Text(
+              pill.text,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
         ],
@@ -760,27 +677,3 @@ class BrandWordmark extends StatelessWidget {
   }
 }
 
-/// The round JF emblem from the same logo, beside a screen's title, so the
-/// brand is on every main tab and not only on Home.
-class BrandTitle extends StatelessWidget {
-  const BrandTitle(this.title, {super.key});
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Image.asset(
-          'assets/images/jobsflood-emblem.png',
-          width: 28,
-          height: 28,
-          filterQuality: FilterQuality.medium,
-          excludeFromSemantics: true,
-        ),
-        const SizedBox(width: Sp.x2 + 2),
-        Flexible(child: Text(title, overflow: TextOverflow.ellipsis)),
-      ],
-    );
-  }
-}

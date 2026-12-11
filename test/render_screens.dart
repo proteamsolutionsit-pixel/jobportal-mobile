@@ -359,10 +359,10 @@ void main() {
     await _frames(tester);
     await _snap(tester, '4-profile-scrolled');
 
-    await tester.tap(find.text('Home').last);
+    await tester.tap(find.text('Dashboard').last);
     await _frames(tester);
-    await tester.ensureVisible(find.text('Ask the assistant'));
-    await tester.tap(find.text('Ask the assistant'));
+    
+    await tester.tap(find.bySemanticsLabel('Ask the assistant'));
     await _frames(tester, 25);
     await tester.tap(find.text('How complete is my profile?'));
     await _frames(tester, 25);
@@ -380,7 +380,7 @@ void main() {
 
     await tester.pageBack();
     await _frames(tester);
-    await tester.tap(find.text('Applied').last);
+    await tester.tap(find.text('Applications').last);
     await _frames(tester, 30);
     await _snap(tester, '8-applied');
 
@@ -447,7 +447,7 @@ void main() {
     await tester.pageBack();
     await _frames(tester);
 
-    await tester.tap(find.text('Home').last);
+    await tester.tap(find.text('Dashboard').last);
     await _frames(tester);
     await _reveal(tester, find.text('Browse companies'));
     await tester.tap(find.text('Browse companies'));

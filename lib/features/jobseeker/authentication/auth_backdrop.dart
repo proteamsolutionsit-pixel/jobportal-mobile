@@ -1,223 +1,120 @@
-/// The look the sign-in family shares: sign in, create an account, reset a
-/// password, and the splash in front of them.
+/// The look the sign-in family shares — sign in, create an account, reset a
+/// password, and the splash in front of them — from the approved redesign
+/// (`docs/design/mobile-redesign-2026-12/SignInScan`): a dark navy-to-blue top
+/// with a violet glow, the wordmark on a white badge, and the form on a white
+/// sheet that rises over the gradient.
 ///
-/// Taken from the web sign-in page's left panel (`.aubrand` in `app.css`): a
-/// deep navy-to-brand-blue gradient with soft violet, teal and blue glows, and
-/// a mint highlight on the headline. Drawn with gradients only — no new image
-/// assets — so it is crisp at every density and costs nothing to ship.
-///
-/// **Contrast.** Body copy on the gradient is white at ≥ 85% opacity. The
-/// lightest point of the gradient is brand-600 (#1E4BD8), where 85% white
-/// still clears 5:1 — above WCAG AA's 4.5:1 for body text. The glows sit at
-/// low opacity at the edges, away from the copy.
+/// **Contrast.** Copy on the gradient is white (headline) or white at 78% and
+/// above (supporting line). The lightest point the copy sits over is brand-800
+/// (#122B7D), where 78% white is above 7:1. The mint highlight is 11:1 there.
 library;
+
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/common.dart';
+import '../../../core/widgets/jf.dart';
 
-/// Colours used only by this family. Named here rather than in [C] because
-/// they are the web auth panel's own, not part of the app-wide palette.
+/// Colours used only by this family.
 abstract final class AuthColors {
-  static const night = Color(0xFF070D1F);
-  static const navy = Color(0xFF0D1836);
-  static const deep = C.brand800; // #122B7D
-  static const bright = C.brand600; // #1E4BD8
+  static const navy = C.night;
 
-  /// The headline highlight. 13:1 on [navy] — legible at any size.
-  static const mint = Color(0xFF7EF29A);
+  /// The headline highlight.
+  static const mint = C.mint;
 
   /// Secondary copy on the gradient.
-  static const soft = Color(0xD9FFFFFF); // white @ 85%
+  static const soft = Color(0xC7FFFFFF); // white @ 78%
 }
 
-/// Full-bleed gradient with soft coloured glows. Fills its parent.
+/// The dark gradient with the violet glow at the top right. Fills its parent.
 class AuthBackdrop extends StatelessWidget {
   const AuthBackdrop({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const ExcludeSemantics(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment(-0.9, -1),
-                end: Alignment(0.9, 1),
-                colors: [
-                  AuthColors.night,
-                  AuthColors.navy,
-                  AuthColors.deep,
-                  AuthColors.bright,
-                ],
-                stops: [0, 0.32, 0.7, 1],
+    return ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final glow = math.min(box.maxWidth, 420.0) * 0.8;
+          return Stack(
+            clipBehavior: Clip.hardEdge,
+            fit: StackFit.expand,
+            children: [
+              const DecoratedBox(decoration: BoxDecoration(gradient: Gradients.night)),
+              Positioned(
+                right: -glow * 0.37,
+                top: -glow * 0.2,
+                width: glow,
+                height: glow,
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [Color(0x998951FF), Color(0x008951FF)],
+                      stops: [0, 0.68],
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-          // Violet, top right.
-          _Glow(alignment: Alignment(1.15, -0.95), color: C.violet500, size: 1.05, opacity: 0.55),
-          // Teal, left middle.
-          _Glow(alignment: Alignment(-1.25, 0.15), color: C.teal500, size: 0.85, opacity: 0.42),
-          // Sky blue, bottom.
-          _Glow(alignment: Alignment(0.5, 1.2), color: C.sky500, size: 1.0, opacity: 0.45),
-          // A whisper of pink, bottom left, so the bottom is not a single hue.
-          _Glow(alignment: Alignment(-1.1, 1.15), color: C.pink500, size: 0.6, opacity: 0.28),
-          // Fine dot grid, as on the web panel — texture, not content.
-          CustomPaint(painter: _DotGrid()),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-/// One soft radial glow, sized relative to the shorter side of the screen.
-class _Glow extends StatelessWidget {
-  const _Glow({
-    required this.alignment,
-    required this.color,
-    required this.size,
-    required this.opacity,
-  });
-
-  final Alignment alignment;
-  final Color color;
-  final double size;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final d = box.biggest.shortestSide * size * 1.3;
-        return Align(
-          alignment: alignment,
-          child: Container(
-            width: d,
-            height: d,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  color.withValues(alpha: opacity),
-                  color.withValues(alpha: opacity * 0.35),
-                  color.withValues(alpha: 0),
-                ],
-                stops: const [0, 0.45, 1],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _DotGrid extends CustomPainter {
-  const _DotGrid();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0x0DFFFFFF);
-    const step = 22.0;
-    for (var y = step / 2; y < size.height; y += step) {
-      for (var x = step / 2; x < size.width; x += step) {
-        canvas.drawCircle(Offset(x, y), 0.9, paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DotGrid oldDelegate) => false;
-}
-
-/// The app icon on its own soft halo, with the product name beside it.
-class AuthLogo extends StatelessWidget {
-  const AuthLogo({super.key, required this.name, this.size = 44, this.vertical = false});
+/// The full-colour wordmark on a white rounded badge, as the designs float it
+/// over the dark gradient.
+class AuthLogoBadge extends StatelessWidget {
+  const AuthLogoBadge({super.key, required this.name, this.height = 26});
 
   final String name;
-  final double size;
-
-  /// Stacked (the splash) rather than side by side (the auth screens).
-  final bool vertical;
-
-  @override
-  Widget build(BuildContext context) {
-    final mark = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: C.brand400.withValues(alpha: 0.55),
-            blurRadius: size * 0.6,
-            spreadRadius: size * 0.04,
-          ),
-        ],
-      ),
-      child: Image.asset(
-        'assets/images/app-icon.png',
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
-        semanticLabel: '$name logo',
-      ),
-    );
-    final word = Text(
-      name,
-      style: TextStyle(
-        fontFamily: Fonts.display,
-        fontWeight: FontWeight.w800,
-        fontSize: vertical ? 30 : 20,
-        letterSpacing: -0.3,
-        color: Colors.white,
-      ),
-    );
-    if (vertical) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [mark, SizedBox(height: size * 0.22), word],
-      );
-    }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [mark, const SizedBox(width: Sp.x3), Flexible(child: word)],
-    );
-  }
-}
-
-/// A small frosted pill: "For job seekers".
-class AuthPill extends StatelessWidget {
-  const AuthPill({super.key, required this.label, this.icon = Icons.auto_awesome_rounded});
-
-  final String label;
-  final IconData icon;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: Sp.x3, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
+        color: Colors.white,
+        borderRadius: R.brLg,
+        boxShadow: const [BoxShadow(color: Color(0x4D070D1F), blurRadius: 16)],
+      ),
+      child: Semantics(
+        label: '$name logo',
+        image: true,
+        excludeSemantics: true,
+        child: BrandWordmark(height: height),
+      ),
+    );
+  }
+}
+
+/// "✦ AI-powered" — the mint pill at the top right of the sign-in screen.
+class AuthAiPill extends StatelessWidget {
+  const AuthAiPill({super.key, this.label = 'AI-powered'});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: C.mint.withValues(alpha: 0.16),
         borderRadius: R.brPill,
-        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+        border: Border.all(color: C.mint.withValues(alpha: 0.5)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: AuthColors.mint),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.2,
-                color: Colors.white,
-              ),
-            ),
+          const JfSparkle(size: 10, color: C.mint),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: C.mint),
           ),
         ],
       ),
@@ -225,411 +122,201 @@ class AuthPill extends StatelessWidget {
   }
 }
 
-/// A headline with one highlighted phrase: `lead`, then `highlight` in mint,
-/// then `tail`.
+/// The shell every auth screen uses: the dark top carrying [top], and the white
+/// sheet carrying [sheet], in one scroll so nothing is ever cut off on a short
+/// phone or at a large text size.
+class AuthScaffold extends StatelessWidget {
+  const AuthScaffold({super.key, required this.top, required this.sheet, this.onBack});
+
+  /// Logo row, headline and anything else on the gradient.
+  final Widget top;
+
+  /// The form.
+  final Widget sheet;
+
+  /// Draws a back arrow before the logo when set.
+  final VoidCallback? onBack;
+
+  /// Content width on a tablet: the sheet stays phone-shaped rather than
+  /// stretching a form across a landscape screen.
+  static const maxContent = 520.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    return Scaffold(
+      backgroundColor: C.surface,
+      body: LayoutBuilder(
+        builder: (context, box) {
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight),
+              // The gradient runs 28px under the sheet, so the sheet's rounded
+              // corners show it.
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Stack(
+                    children: [
+                      const Positioned.fill(child: AuthBackdrop()),
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: maxContent),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(22, pad.top + 12, 22, 24 + 28),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (onBack != null)
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: Sp.x3),
+                                      child: IconButton(
+                                        onPressed: onBack,
+                                        tooltip: 'Back',
+                                        color: Colors.white,
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: Colors.white.withValues(alpha: 0.12),
+                                          minimumSize: const Size(Touch.primary, Touch.primary),
+                                        ),
+                                        icon: const Icon(Icons.arrow_back_rounded),
+                                      ),
+                                    ),
+                                  ),
+                                top,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  // The sheet rises 28px over the gradient.
+                  Transform.translate(
+                    offset: const Offset(0, -28),
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        color: C.surface,
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: maxContent),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(24, 22, 24, Sp.x4 + pad.bottom),
+                            child: sheet,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A headline on the gradient: [lead] in white, then [highlight] in mint on
+/// its own line when [breakLine] is set ("AI reads your CV." / "Jobs find
+/// you.").
 class AuthHeadline extends StatelessWidget {
   const AuthHeadline({
     super.key,
     required this.lead,
     required this.highlight,
     this.tail = '',
-    this.fontSize = 30,
-    this.textAlign = TextAlign.start,
+    this.fontSize = 25,
+    this.breakLine = false,
   });
 
   final String lead;
   final String highlight;
   final String tail;
   final double fontSize;
-  final TextAlign textAlign;
+  final bool breakLine;
 
   @override
   Widget build(BuildContext context) {
-    final base = TextStyle(
-      fontFamily: Fonts.display,
-      fontWeight: FontWeight.w800,
-      fontSize: fontSize,
-      height: 1.15,
-      letterSpacing: -0.6,
-      color: Colors.white,
-    );
-    return Text.rich(
-      TextSpan(
-        style: base,
-        children: [
-          TextSpan(text: lead),
-          TextSpan(text: highlight, style: const TextStyle(color: AuthColors.mint)),
-          TextSpan(text: tail),
-        ],
+    return Semantics(
+      header: true,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: breakLine ? '$lead\n' : lead),
+            TextSpan(
+              text: highlight,
+              style: const TextStyle(color: C.mint),
+            ),
+            if (tail.isNotEmpty) TextSpan(text: tail),
+          ],
+        ),
+        style: TextStyle(
+          fontFamily: Fonts.display,
+          fontWeight: FontWeight.w800,
+          fontSize: fontSize,
+          height: 1.15,
+          letterSpacing: -0.4,
+          color: Colors.white,
+        ),
       ),
-      textAlign: textAlign,
     );
   }
 }
 
-/// One reason to trust the product, with a coloured icon.
-class TrustPoint extends StatelessWidget {
-  const TrustPoint({
-    super.key,
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.detail,
-  });
+/// The sheet's heading: violet eyebrow, then the title.
+class AuthSheetHeading extends StatelessWidget {
+  const AuthSheetHeading({super.key, required this.eyebrow, required this.title});
 
-  final IconData icon;
-  final Color color;
+  final String eyebrow;
   final String title;
-  final String detail;
 
   @override
   Widget build(BuildContext context) {
-    return MergeSemantics(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(11),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [color, Color.lerp(color, Colors.white, 0.25)!],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: color.withValues(alpha: 0.45),
-                  blurRadius: 14,
-                ),
-              ],
-            ),
-            child: Icon(icon, size: 19, color: Colors.white),
-          ),
-          const SizedBox(width: Sp.x3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: Fonts.display,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  detail,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    height: 1.35,
-                    color: AuthColors.soft,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The three reasons, as the sign-in and register screens show them.
-class TrustPoints extends StatelessWidget {
-  const TrustPoints({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TrustPoint(
-          icon: Icons.verified_rounded,
-          color: C.ok500,
-          title: 'Verified employers',
-          detail: 'Real companies hiring now, checked before they post.',
-        ),
-        SizedBox(height: Sp.x4),
-        TrustPoint(
-          icon: Icons.workspace_premium_rounded,
-          color: C.violet500,
-          title: 'Free for candidates — always',
-          detail: 'Search, apply and track every application at no cost.',
-        ),
-        SizedBox(height: Sp.x4),
-        TrustPoint(
-          icon: Icons.shield_rounded,
-          color: C.teal500,
-          title: 'Your data stays private',
-          detail: 'You choose who can find your profile and CV.',
+        JfEyebrow(eyebrow),
+        const SizedBox(height: 4),
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontFamily: Fonts.display,
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: C.ink900,
+              height: 1.25,
+            ),
+          ),
         ),
       ],
     );
   }
 }
 
-/// The white sheet the form floats on.
-class AuthCard extends StatelessWidget {
-  const AuthCard({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(Sp.x5, Sp.x5, Sp.x5, Sp.x5),
-      decoration: BoxDecoration(
-        color: C.surface,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [
-          // Centred halos rather than offset drop shadows: on the dark
-          // backdrop a soft all-round shadow reads as "floating", and it stays
-          // tidy in renderers that draw a shadow without its blur.
-          BoxShadow(color: Color(0x73050A1A), blurRadius: 56, spreadRadius: 2),
-          BoxShadow(color: Color(0x40275DF5), blurRadius: 24),
-        ],
-      ),
-      child: child,
-    );
-  }
-}
-
-/// The primary action on the card: brand blue sweeping into violet.
-///
-/// Still a [FilledButton] underneath — the semantics, focus, disabled state and
-/// every `find.widgetWithText(FilledButton, ...)` in the tests stay as they
-/// were; only the paint changes.
-class GradientButton extends StatelessWidget {
-  const GradientButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.busy = false,
-  });
-
-  final String label;
-  final VoidCallback? onPressed;
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    const radius = BorderRadius.all(Radius.circular(14));
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: Touch.primary + 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          gradient: LinearGradient(
-            colors: busy || onPressed == null
-                ? [C.brand400, C.brand300]
-                : const [C.brand600, C.brand500, C.violet500],
-            stops: busy || onPressed == null ? null : const [0, 0.55, 1],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: C.brand500.withValues(alpha: 0.38),
-              blurRadius: 18,
-            ),
-          ],
-        ),
-        child: FilledButton(
-          onPressed: busy ? null : onPressed,
-          style: FilledButton.styleFrom(
-            backgroundColor: Colors.transparent,
-            disabledBackgroundColor: Colors.transparent,
-            foregroundColor: Colors.white,
-            disabledForegroundColor: Colors.white,
-            shadowColor: Colors.transparent,
-            minimumSize: const Size.fromHeight(Touch.primary + 8),
-            shape: const RoundedRectangleBorder(borderRadius: radius),
-            textStyle: const TextStyle(
-              fontFamily: Fonts.display,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          child: busy
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    valueColor: AlwaysStoppedAnimation(Colors.white),
-                  ),
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: Text(label, textAlign: TextAlign.center)),
-                    const SizedBox(width: Sp.x2),
-                    const Icon(Icons.arrow_forward_rounded, size: 18),
-                  ],
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The shell every auth screen uses: backdrop, safe area, scroll, and a
-/// two-column layout on a wide screen (hero left, card right) that collapses
-/// to hero-over-card on a phone.
-class AuthLayout extends StatelessWidget {
-  const AuthLayout({
-    super.key,
-    required this.hero,
-    required this.card,
-    this.below,
-    this.heroBelowOnPhone,
-    this.onBack,
-  });
-
-  /// Logo, pill and headline.
-  final Widget hero;
-
-  /// The form.
-  final Widget card;
-
-  /// Under the card (a "New here?" line), on the gradient.
-  final Widget? below;
-
-  /// Extra hero content that, on a phone, goes UNDER the card so the form is
-  /// not pushed below the fold — the trust points. On a wide screen it stays
-  /// in the hero column.
-  final Widget? heroBelowOnPhone;
-
-  /// Draws a back arrow at the top left when set.
-  final VoidCallback? onBack;
-
-  static const wideBreakpoint = 900.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AuthColors.navy,
-      body: Stack(
-        children: [
-          const Positioned.fill(child: AuthBackdrop()),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final wide = box.maxWidth >= wideBreakpoint;
-                final content = wide ? _wide() : _narrow();
-                return SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: wide ? Sp.x7 : Sp.x4 + 2,
-                    vertical: Sp.x4,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: box.maxHeight - Sp.x4 * 2,
-                    ),
-                    child: Column(
-                      mainAxisAlignment:
-                          wide ? MainAxisAlignment.center : MainAxisAlignment.start,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (onBack != null)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: IconButton(
-                              onPressed: onBack,
-                              tooltip: 'Back',
-                              color: Colors.white,
-                              style: IconButton.styleFrom(
-                                backgroundColor: Colors.white.withValues(alpha: 0.12),
-                                minimumSize: const Size(Touch.primary, Touch.primary),
-                              ),
-                              icon: const Icon(Icons.arrow_back_rounded),
-                            ),
-                          ),
-                        content,
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _narrow() => Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: Sp.x2),
-              hero,
-              const SizedBox(height: Sp.x5),
-              card,
-              if (below != null) ...[const SizedBox(height: Sp.x3), below!],
-              if (heroBelowOnPhone != null) ...[
-                const SizedBox(height: Sp.x5),
-                heroBelowOnPhone!,
-                const SizedBox(height: Sp.x4),
-              ],
-            ],
-          ),
-        ),
-      );
-
-  Widget _wide() => Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1080),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    hero,
-                    if (heroBelowOnPhone != null) ...[
-                      const SizedBox(height: Sp.x6),
-                      heroBelowOnPhone!,
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: Sp.x7),
-              SizedBox(
-                width: 420,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    card,
-                    if (below != null) ...[const SizedBox(height: Sp.x3), below!],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-}
-
-/// "New here? Create an account" — the switch between sign in and register,
-/// on the gradient.
+/// "New here? Register and let AI read your CV" — the switch between sign in
+/// and register, on the white sheet. The action is red-orange when it leads to
+/// registering (the CTA colour is reserved for Register and Apply) and brand
+/// blue when it leads back to signing in.
 class AuthSwitchLine extends StatelessWidget {
   const AuthSwitchLine({
     super.key,
     required this.prompt,
     required this.action,
     required this.onPressed,
+    this.cta = false,
   });
 
   final String prompt;
   final String action;
   final VoidCallback onPressed;
+  final bool cta;
 
   @override
   Widget build(BuildContext context) {
@@ -637,12 +324,13 @@ class AuthSwitchLine extends StatelessWidget {
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text(prompt, style: const TextStyle(fontSize: 14, color: AuthColors.soft)),
+        Text(prompt, style: const TextStyle(fontSize: 14, color: C.ink700)),
         TextButton(
           onPressed: onPressed,
           style: TextButton.styleFrom(
-            foregroundColor: AuthColors.mint,
+            foregroundColor: cta ? C.cta500 : C.brand500,
             minimumSize: const Size(Touch.min, Touch.primary),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             // The family is restated: a ButtonStyle textStyle REPLACES the
             // theme's, so without it the label fell back to the platform face.
             textStyle: const TextStyle(
@@ -651,9 +339,350 @@ class AuthSwitchLine extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          child: Text(action),
+          child: Text(action, textAlign: TextAlign.center),
         ),
       ],
+    );
+  }
+}
+
+/// The Google "G", drawn as four coloured arcs and the bar — no image asset.
+class GoogleMark extends StatelessWidget {
+  const GoogleMark({super.key, this.size = 18});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: size,
+        child: const CustomPaint(painter: _GoogleG()),
+      ),
+    );
+  }
+}
+
+class _GoogleG extends CustomPainter {
+  const _GoogleG();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final stroke = w * 0.2;
+    final rect = Rect.fromCircle(center: Offset(w / 2, w / 2), radius: w / 2 - stroke / 2);
+    Paint arc(Color c) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    // Angles in radians from 3 o'clock, clockwise.
+    canvas.drawArc(rect, -math.pi / 4, math.pi / 4 + 0.05, false, arc(const Color(0xFF4285F4)));
+    canvas.drawArc(rect, 0, math.pi * 0.75, false, arc(const Color(0xFF34A853)));
+    canvas.drawArc(rect, math.pi * 0.75, math.pi * 0.5, false, arc(const Color(0xFFFBBC05)));
+    canvas.drawArc(rect, math.pi * 1.25, math.pi * 0.5, false, arc(const Color(0xFFEA4335)));
+    canvas.drawRect(
+      Rect.fromLTWH(w / 2, w / 2 - stroke / 2, w / 2 - stroke * 0.1, stroke),
+      Paint()..color = const Color(0xFF4285F4),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GoogleG oldDelegate) => false;
+}
+
+/// The sign-in illustration: a CV card being read, a green line scanning it,
+/// skill tags floating out of it and the "4 skills found" badge.
+///
+/// Decorative and read as one image. The scan line sweeps down and back
+/// [sweeps] times and then rests — it says "this reads your CV" in the first
+/// seconds, and a loop that never ends would only spend battery on a sign-in
+/// screen. With the platform's reduce-motion setting on it never moves.
+class CvScanIllustration extends StatefulWidget {
+  const CvScanIllustration({super.key, this.height = 200, this.sweeps = 4});
+
+  final double height;
+  final int sweeps;
+
+  /// The canvas the illustration is drawn on, scaled to fit.
+  static const canvas = Size(390, 212);
+
+  @override
+  State<CvScanIllustration> createState() => _CvScanIllustrationState();
+}
+
+class _CvScanIllustrationState extends State<CvScanIllustration>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _scan = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+  int _passes = 0;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scan.addStatusListener((status) {
+      if (status != AnimationStatus.completed && status != AnimationStatus.dismissed) return;
+      _passes++;
+      if (_passes >= widget.sweeps) return;
+      status == AnimationStatus.completed ? _scan.reverse() : _scan.forward();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (still) {
+      _scan.stop();
+      _scan.value = 0.35;
+    } else if (!_started) {
+      _started = true;
+      _scan.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scan.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Illustration: AI reading a CV and matching skills to jobs',
+      image: true,
+      excludeSemantics: true,
+      child: SizedBox(
+        height: widget.height,
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: MediaQuery.withNoTextScaling(
+            child: SizedBox.fromSize(
+              size: CvScanIllustration.canvas,
+              child: _Drawing(scan: _scan),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Drawing extends StatelessWidget {
+  const _Drawing({required this.scan});
+  final Animation<double> scan;
+
+  static const _ln = Color(0xFFE3E7F2);
+
+  Widget _line(double width, {Color color = _ln, double top = 6}) => Padding(
+    padding: EdgeInsets.only(top: top),
+    child: FractionallySizedBox(
+      alignment: Alignment.centerLeft,
+      widthFactor: width,
+      child: Container(
+        height: 7,
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(4)),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // The CV.
+        Positioned(
+          left: 115,
+          top: 0,
+          width: 160,
+          height: 186,
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: R.brXl,
+              boxShadow: const [BoxShadow(color: Color(0x73070D1F), blurRadius: 40)],
+            ),
+            child: Stack(
+              children: [
+                Container(
+                  height: 22,
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(colors: [C.brand500, C.violet500]),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      JfSparkle(size: 10),
+                      SizedBox(width: 5),
+                      Text(
+                        'AI SCANNING…',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 34, 14, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 26,
+                            height: 26,
+                            decoration: const BoxDecoration(
+                              color: C.brand100,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 70,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: C.ink900,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Container(
+                                width: 46,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: _ln,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      _line(1, top: 16),
+                      _line(0.86),
+                      _line(0.92, color: const Color(0xFFC9F7D5)),
+                      _line(0.6, color: C.ink900, top: 14),
+                      _line(1, top: 7),
+                      _line(0.78, color: const Color(0xFFE6DBFF)),
+                      _line(0.9),
+                      _line(0.7, color: C.brand100),
+                    ],
+                  ),
+                ),
+                // The scan line, 30px to 166px down the card.
+                AnimatedBuilder(
+                  animation: scan,
+                  builder: (context, _) {
+                    final t = Curves.easeInOut.transform(scan.value);
+                    return Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 30 + 136 * t,
+                      child: Container(
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: C.mint,
+                          boxShadow: [
+                            BoxShadow(
+                              color: C.mint.withValues(alpha: 0.7),
+                              blurRadius: 16,
+                              spreadRadius: 4,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Positioned(
+          left: 18,
+          top: 26,
+          child: _Tag('Recruitment', bg: Color(0xFFE8F6EA), fg: C.ok600, star: C.ok500),
+        ),
+        const Positioned(
+          right: 14,
+          top: 58,
+          child: _Tag(
+            '3 yrs 6 mos',
+            bg: Color(0xFFF2ECFF),
+            fg: Color(0xFF6E38E8),
+            star: C.violet500,
+          ),
+        ),
+        const Positioned(
+          left: 26,
+          top: 122,
+          child: _Tag('MS Excel', bg: C.brand50, fg: C.brand600, star: C.brand500),
+        ),
+        const Positioned(
+          right: 22,
+          top: 148,
+          child: _Tag('Pune', bg: Color(0xFFFFF4D6), fg: C.warn600, star: C.amber500),
+        ),
+        const Positioned(
+          left: 92,
+          top: 176,
+          child: _Tag(
+            '4 skills found · jobs matched',
+            bg: C.night,
+            fg: C.mint,
+            star: C.mint,
+            border: Color(0x807EF29A),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag(this.label, {required this.bg, required this.fg, required this.star, this.border});
+
+  final String label;
+  final Color bg;
+  final Color fg;
+  final Color star;
+  final Color? border;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: R.brPill,
+        border: border == null ? null : Border.all(color: border!),
+        boxShadow: const [BoxShadow(color: Color(0x4D070D1F), blurRadius: 18)],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          JfSparkle(size: 10, color: star),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: fg),
+          ),
+        ],
+      ),
     );
   }
 }
