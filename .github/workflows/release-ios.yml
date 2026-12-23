@@ -31,7 +31,12 @@ env:
 
 jobs:
   release:
-    runs-on: macos-latest
+    # Intel macOS 15 pool, not macos-latest (Apple silicon): on 22-23 Dec 2026
+    # three runs in a row were cancelled after 15 min with "not acquired by
+    # Runner ... capacity constraints ... macOS arm64". Same macOS and Xcode,
+    # a different and far less contended pool. Switch back to macos-latest
+    # if the Intel image is ever retired.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       # The `secrets` context is NOT allowed in an `if:` condition — using it
