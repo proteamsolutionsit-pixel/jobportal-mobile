@@ -49,6 +49,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # App Store Connect refuses anything not built with the iOS 26 SDK:
+      # "This app was built with the iOS 18.5 SDK ... must be built with the
+      # iOS 26 SDK or later, included in Xcode 26 or later" (409, 23 Dec 2026).
+      # The runner image defaults to Xcode 16.x and ships newer ones alongside,
+      # so pick the newest installed Xcode that is 26 or later, and stop here —
+      # before 20 minutes of building — if there is none.
+      - name: Select Xcode 26 or later
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_*.app | grep -E 'Xcode_(2[6-9]|[3-9][0-9])' | grep -v -i beta | sort -V | tail -1)
+          if [ -z "$X" ]; then
+            echo "::error::No Xcode 26+ on this runner image; App Store uploads need the iOS 26 SDK."
+            exit 1
+          fi
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
