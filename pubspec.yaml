@@ -1,9 +1,9 @@
-name: jobportal_mobile
-description: "JobPortal — the JobSeeker app for jobsflood.com. Android and iOS."
+﻿name: jobportal_mobile
+description: "JobPortal â€” the JobSeeker app for jobsflood.com. Android and iOS."
 publish_to: 'none'
 
 # versionName / versionCode on Android; CFBundleShortVersionString / CFBundleVersion on iOS.
-version: 1.2.0+10
+version: 1.3.0+11
 
 environment:
   sdk: ^3.12.2
@@ -44,13 +44,13 @@ dependencies:
 
   # --- routing ---------------------------------------------------------------
   # A notification's `link` is an IN-APP ROUTE and must never be opened as a URL
-  # (root CLAUDE.md rule 11 / business-rules.md §7). Declarative routing makes
+  # (root CLAUDE.md rule 11 / business-rules.md Â§7). Declarative routing makes
   # that mapping explicit and testable rather than a string handed to a launcher.
   go_router: ^14.6.2
 
   # --- presentation ----------------------------------------------------------
   # Photos and logos are public and cache normally. RESUMES ARE NEVER CACHED --
-  # see business-rules.md §10. This package is for the former only.
+  # see business-rules.md Â§10. This package is for the former only.
   cached_network_image: ^3.4.1
 
   # Picking a CV or a profile photograph to upload.
@@ -125,7 +125,7 @@ flutter_launcher_icons:
 #
 # Regenerate after changing the logo:  dart run flutter_native_splash:create
 #
-# This is NOT the in-app splash route — that is Flutter's own, and it runs after
+# This is NOT the in-app splash route â€” that is Flutter's own, and it runs after
 # the engine is up. Both exist on purpose.
 flutter_native_splash:
   color: "#FFFFFF"
