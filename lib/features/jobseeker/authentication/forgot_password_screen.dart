@@ -13,7 +13,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
-import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../routing/router.dart';
 import 'auth_backdrop.dart';
@@ -69,75 +69,72 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       top: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [Flexible(child: AuthLogoBadge(name: name))],
-          ),
-          const SizedBox(height: 14),
-          const AuthHeadline(lead: 'Back in ', highlight: 'two minutes'),
-          const SizedBox(height: 4),
-          const Text(
-            'Reset your password with a link we email you.',
-            style: TextStyle(fontSize: 13.5, height: 1.4, color: AuthColors.soft),
-          ),
+          AuthLogoRow(name: name),
+          const SizedBox(height: 18),
+          const AuthHeadline(lead: 'Back in', highlight: 'two minutes.', breakLine: true),
+          const SizedBox(height: 6),
+          const AuthSubline('Reset your password with a link we email you.'),
         ],
       ),
       sheet: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_sent != null) ...[
+            const AuthSheetHeading(eyebrow: 'ACCOUNT RECOVERY', title: 'Check your inbox'),
+            const SizedBox(height: 14),
             InlineNotice(_sent!, icon: Icons.mark_email_read_outlined),
-            const SizedBox(height: Sp.x5),
-            Text(
+            const SizedBox(height: Sp.x4),
+            const Text(
               'Open the link on this device and you will be able to set a '
               'new password.',
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: TextStyle(fontSize: 14, height: 1.45, color: C.ink700),
             ),
             const SizedBox(height: Sp.x5),
-            SizedBox(
-              height: Touch.primary + 4,
-              child: OutlinedButton(
-                onPressed: () => context.go(Routes.login),
-                child: const Text('Back to sign in'),
-              ),
+            AuthOutlineButton(
+              onPressed: () => context.go(Routes.login),
+              label: 'Back to sign in',
             ),
-            const SizedBox(height: Sp.x3),
+            const SizedBox(height: Sp.x2),
             Center(
-              child: TextButton(
+              child: AuthTextLink(
                 onPressed: () =>
                     context.pushReplacement(Routes.loginCode, extra: _email.text.trim()),
-                style: TextButton.styleFrom(minimumSize: const Size(Touch.min, Touch.primary)),
-                child: const Text(
-                  'Or sign in with an emailed code instead',
-                  textAlign: TextAlign.center,
-                ),
+                label: 'Or sign in with an emailed code instead',
               ),
             ),
           ] else ...[
             const AuthSheetHeading(eyebrow: 'ACCOUNT RECOVERY', title: 'Reset your password'),
-            const SizedBox(height: Sp.x1),
-            Text(
+            const SizedBox(height: 6),
+            const Text(
               'Enter the address you signed up with and we will email you a '
               'link.',
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: TextStyle(fontSize: 14, height: 1.45, color: C.ink700),
             ),
-            const SizedBox(height: Sp.x5),
+            const SizedBox(height: Sp.x4),
 
-            if (_error != null) ...[InlineError(_error!), const SizedBox(height: Sp.x4)],
+            if (_error != null) ...[InlineError(_error!), const SizedBox(height: Sp.x3)],
 
             TextField(
               controller: _email,
               keyboardType: TextInputType.emailAddress,
               autofocus: true,
               autocorrect: false,
+              autofillHints: const [AutofillHints.email],
               onSubmitted: (_) => _submit(),
-              decoration: const InputDecoration(
-                labelText: 'Email address',
-                prefixIcon: Icon(Icons.mail_outline_rounded, size: 19),
+              decoration: authInputDecoration(
+                label: 'Email address',
+                icon: Icons.mail_outline_rounded,
+                tone: FloodPill.blue,
               ),
             ),
-            const SizedBox(height: Sp.x5),
+            const SizedBox(height: Sp.x4),
 
-            PrimaryButton(label: 'Send reset link', busy: _busy, onPressed: _submit),
+            AuthPrimaryButton(
+              label: 'Send reset link',
+              hero: false,
+              busy: _busy,
+              onPressed: _submit,
+            ),
           ],
         ],
       ),

@@ -11,11 +11,14 @@ import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
+import '../../../data/models/models.dart';
 import '../../../routing/router.dart';
 import '../authentication/auth_controller.dart';
 import '../profile/profile_controller.dart';
 import '../profile/verify_email_sheet.dart';
+import 'settings_parts.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -24,94 +27,136 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
     final viewers = ref.watch(viewersProvider);
+    final alerts = ref.watch(alertsProvider);
+    final profile = ref.watch(profileProvider);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+    return FloodPage(
+      header: const PushedHeader(title: 'Settings'),
       body: ListView(
+        padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
         children: [
-          const _Heading('Account'),
-          ListTile(
-            leading: ToneBadge(icon: Icons.mail_outline_rounded, tone: Tones.sky, size: 36),
-            title: const Text('Email address'),
-            subtitle: Text(user?.email ?? ''),
-            trailing: user?.isEmailVerified == true
-                ? const Tag('Verified', background: C.ok50, foreground: C.ok600)
-                : const Tag('Unverified',
-                    background: C.warn50, foreground: C.warn600),
-            // The remedy beside the problem: tapping an unverified address
-            // sends the code and asks for it.
-            onTap: user == null || user.isEmailVerified
-                ? null
-                : () => showVerifyEmailSheet(context),
-          ),
-          ListTile(
-            leading: ToneBadge(icon: Icons.lock_outline_rounded, tone: Tones.violet, size: 36),
-            title: const Text('Change password'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => context.push(Routes.changePassword),
-          ),
+          if (user != null) _AccountCard(user: user),
 
-          const _Heading('Job search'),
-          ListTile(
-            leading: ToneBadge(icon: Icons.notifications_active_outlined, tone: Tones.amber, size: 36),
-            title: const Text('Job alerts'),
-            subtitle: const Text('Get told when matching jobs are posted'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => context.push(Routes.alerts),
-          ),
-          ListTile(
-            leading: ToneBadge(icon: Icons.tune_rounded, tone: Tones.brand, size: 36),
-            title: const Text('Notifications'),
-            subtitle: const Text('Choose how you hear about each update'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => context.push(Routes.notificationPrefs),
-          ),
-          ListTile(
-            leading: ToneBadge(icon: Icons.visibility_outlined, tone: Tones.teal, size: 36),
-            title: const Text('Who viewed my profile'),
-            subtitle: viewers.maybeWhen(
-              // The payload's own total. NEVER list.length — this is the exact
-              // endpoint that once told a candidate opened forty times by three
-              // agencies that they had "3 views", because the list was capped
-              // at fifty and the label counted recruiter rows.
-              data: (v) => Text(
-                v.total == 0
-                    ? 'No views yet'
-                    : '${v.total} ${v.total == 1 ? 'view' : 'views'}',
+          const GroupLabel('Job search'),
+          GroupCard(
+            children: [
+              SettingRow(
+                tile: const IconTile(icon: Icons.notifications_none_rounded, colors: TileGrad.amber),
+                title: 'Job alerts',
+                // The whole list: alerts are not paged, so counting it is
+                // counting every alert the account has.
+                subtitle: alerts.maybeWhen(
+                  data: (list) {
+                    final active = list.where((a) => a.isActive).length;
+                    return Text(
+                      list.isEmpty
+                          ? 'Get told when matching jobs are posted'
+                          : '$active active · ${list.length} in all',
+                    );
+                  },
+                  orElse: () => const Text('Get told when matching jobs are posted'),
+                ),
+                onTap: () => context.push(Routes.alerts),
               ),
-              orElse: () => null,
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => _showViewers(context, ref),
+              SettingRow(
+                tile: const IconTile(icon: Icons.tune_rounded, colors: TileGrad.blue),
+                title: 'Notifications',
+                subtitle: const Text('Choose how you hear about each update'),
+                onTap: () => context.push(Routes.notificationPrefs),
+              ),
+              SettingRow(
+                tile: const IconTile(icon: Icons.visibility_outlined, colors: TileGrad.teal),
+                title: 'Who viewed my profile',
+                subtitle: viewers.maybeWhen(
+                  // The payload's own total. NEVER list.length — this is the
+                  // exact endpoint that once told a candidate opened forty
+                  // times by three agencies that they had "3 views", because
+                  // the list was capped at fifty and the label counted
+                  // recruiter rows.
+                  data: (v) => Text(
+                    v.total == 0
+                        ? 'No views yet'
+                        : '${v.total} ${v.total == 1 ? 'view' : 'views'}',
+                  ),
+                  orElse: () => null,
+                ),
+                onTap: () => _showViewers(context, ref),
+              ),
+            ],
           ),
 
-          const _Heading('Security'),
-          ListTile(
-            leading: ToneBadge(icon: Icons.logout_rounded, tone: Tones.pink, size: 36),
-            title: const Text('Sign out'),
-            onTap: () => _signOut(context, ref, everywhere: false),
-          ),
-          ListTile(
-            leading: ToneBadge(icon: Icons.devices_other_rounded, tone: Tones.lime, size: 36),
-            title: const Text('Sign out on all devices'),
-            subtitle: const Text('Ends every session, including this one'),
-            onTap: () => _signOut(context, ref, everywhere: true),
+          const GroupLabel('Privacy'),
+          GroupCard(
+            children: [
+              // The same switch as the profile's Visibility card, against the
+              // same endpoint. Drawn only once the server has said what the
+              // current setting is: a toggle shown "off" while loading would
+              // be a claim the app cannot back.
+              ...profile.maybeWhen(
+                data: (p) => [
+                  SettingRow(
+                    tile: const IconTile(icon: Icons.search_rounded, colors: TileGrad.violet),
+                    title: 'Let recruiters find me',
+                    subtitle: const Text('Show my profile in recruiter search'),
+                    trailing: Semantics(
+                      label: 'Let recruiters find me',
+                      child: FloodSwitch(
+                        value: p.isSearchable,
+                        onChanged: (v) => _setSearchable(context, ref, v),
+                      ),
+                    ),
+                    onTap: () => _setSearchable(context, ref, !p.isSearchable),
+                  ),
+                ],
+                orElse: () => const <Widget>[],
+              ),
+              SettingRow(
+                tile: const IconTile(icon: Icons.lock_outline_rounded, colors: TileGrad.pink),
+                title: 'Change password',
+                onTap: () => context.push(Routes.changePassword),
+              ),
+            ],
           ),
 
-          const _Heading('Danger zone'),
-          ListTile(
-            leading: const ToneBadge(
-              icon: Icons.delete_outline_rounded,
-              tone: (wash: C.bad50, border: C.bad50, ink: C.bad600, solid: C.bad500),
-              size: 36,
-            ),
-            title: const Text('Delete my account',
-                style: TextStyle(color: C.bad600)),
-            subtitle: const Text('Permanent. Your profile and CV are removed.'),
-            onTap: () => _confirmDelete(context, ref),
+          const GroupLabel('Security'),
+          GroupCard(
+            children: [
+              SettingRow(
+                tile: const IconTile(
+                  icon: Icons.logout_rounded,
+                  wash: Color(0xFFFFF1ED),
+                  iconColor: Color(0xFFC22F0A),
+                ),
+                title: 'Sign out',
+                titleColor: const Color(0xFFC22F0A),
+                chevron: false,
+                onTap: () => _signOut(context, ref, everywhere: false),
+              ),
+              SettingRow(
+                tile: const IconTile(icon: Icons.devices_other_rounded, colors: TileGrad.sky),
+                title: 'Sign out on all devices',
+                subtitle: const Text('Ends every session, including this one'),
+                chevron: false,
+                onTap: () => _signOut(context, ref, everywhere: true),
+              ),
+            ],
           ),
 
-          const SizedBox(height: Sp.x6),
+          const GroupLabel('Danger zone'),
+          GroupCard(
+            children: [
+              SettingRow(
+                tile: const IconTile(icon: Icons.delete_outline_rounded, wash: C.bad50, iconColor: C.bad600),
+                title: 'Delete my account',
+                titleColor: C.bad600,
+                subtitle: const Text('Permanent. Your profile and CV are removed.'),
+                chevron: false,
+                onTap: () => _confirmDelete(context, ref),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 18),
           // The installed build's own version and the brand's own name. This
           // was the literal "JobPortal 1.0.0" on every build, so version 1.1.0
           // told its user it was 1.0.0 under a name the product does not use.
@@ -124,27 +169,77 @@ class SettingsScreen extends ConsumerWidget {
                 final version = info == null ? '' : ' ${info.version} (${info.buildNumber})';
                 return Text(
                   Env.isProduction ? '$name$version' : '$name$version · ${Env.current.name}',
-                  style: const TextStyle(fontSize: 12, color: C.ink400),
+                  style: const TextStyle(fontSize: 11.5, color: C.ink400),
                 );
               },
             ),
           ),
-          const SizedBox(height: Sp.x6),
         ],
       ),
     );
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-  final String text;
+Future<void> _setSearchable(BuildContext context, WidgetRef ref, bool value) async {
+  try {
+    await ref.read(seekerRepositoryProvider).updatePrivacy(isSearchable: value);
+    ref.invalidate(profileProvider);
+  } on ApiException catch (e) {
+    if (context.mounted) showSnack(context, e.message, bad: true);
+  }
+}
+
+/// Name, address and whether it is verified. The remedy sits beside the
+/// problem: tapping an unverified address sends the code and asks for it.
+class _AccountCard extends StatelessWidget {
+  const _AccountCard({required this.user});
+  final UserOut user;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x5, Sp.x4, Sp.x2),
-      child: Text(text, style: Theme.of(context).textTheme.labelMedium),
+    final verified = user.isEmailVerified;
+    final name = user.fullName.trim();
+    final email = user.email;
+    return FloodCard(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      onTap: verified ? null : () => showVerifyEmailSheet(context),
+      child: Semantics(
+        label: 'Email address: $email, ${verified ? 'verified' : 'unverified'}',
+        child: Row(
+          children: [
+            FloodInitials(
+              name: name.isEmpty ? email : name,
+              colors: const [Color(0xFFF0802E), C.cta500],
+              size: 50,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (name.isNotEmpty)
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink900),
+                    ),
+                  Text(
+                    email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5, color: C.ink500),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            verified
+                ? FloodPill.tone('Verified', FloodPill.green, icon: Icons.check_rounded)
+                : FloodPill.tone('Unverified', FloodPill.amber, icon: Icons.error_outline_rounded),
+          ],
+        ),
+      ),
     );
   }
 }

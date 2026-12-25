@@ -18,6 +18,7 @@ import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../data/models/models.dart';
 
 /// The public page for a job. The web app is served from the same origin as
@@ -129,10 +130,18 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(Sp.x3, Sp.x2, Sp.x3, Sp.x3),
-              child: Text('Share this job', style: Theme.of(context).textTheme.titleLarge),
+              child: const Text(
+                'Share this job',
+                style: TextStyle(
+                  fontFamily: Fonts.display,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: C.ink900,
+                ),
+              ),
             ),
             ListTile(
-              leading: const Icon(Icons.share_rounded),
+              leading: const _ShareIcon(Icons.share_rounded, FloodPill.blue),
               title: const Text('Share'),
               subtitle: const Text('WhatsApp, LinkedIn, email and more'),
               onTap: _shareText,
@@ -140,23 +149,46 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
             ListTile(
               leading: _fetchingImage
                   ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.2),
+                      width: 40,
+                      height: 40,
+                      child: Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.2),
+                        ),
+                      ),
                     )
-                  : const Icon(Icons.image_rounded),
+                  : const _ShareIcon(Icons.image_rounded, FloodPill.violet),
               title: const Text('Share with image'),
               subtitle: const Text('A picture of the job, with the link'),
               onTap: _fetchingImage ? null : _shareImage,
             ),
             ListTile(
-              leading: const Icon(Icons.link_rounded),
+              leading: const _ShareIcon(Icons.link_rounded, FloodPill.teal),
               title: const Text('Copy link'),
               onTap: _copy,
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A pastel rounded square behind each share option's icon.
+class _ShareIcon extends StatelessWidget {
+  const _ShareIcon(this.icon, this.tone);
+  final IconData icon;
+  final ({Color bg, Color fg}) tone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(14)),
+      child: Icon(icon, size: 20, color: tone.fg),
     );
   }
 }

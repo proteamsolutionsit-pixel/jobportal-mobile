@@ -18,8 +18,10 @@ import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../routing/router.dart';
 import 'profile_controller.dart';
+import 'profile_sections.dart';
 
 /// What the server accepts. Checked here as a courtesy so the reader is told
 /// before a 20 MB upload fails — **the server is still the boundary.**
@@ -79,95 +81,154 @@ class _ResumeCardState extends ConsumerState<ResumeCard> {
   Widget build(BuildContext context) {
     final profile = ref.watch(profileProvider).valueOrNull;
     final has = profile?.hasResume ?? false;
+    final uploading = _progress != null;
 
-    return SectionCard(
-      title: 'CV / Resume',
-      icon: Icons.description_outlined,
-      tone: Tones.sky,
-      actionLabel: has ? 'Replace' : null,
-      onAction: has && _progress == null ? _upload : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_progress != null) ...[
+    final Widget body;
+    if (uploading) {
+      body = FloodCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Text(
               'Uploading… ${((_progress ?? 0) * 100).round()}%',
-              style: Theme.of(context).textTheme.bodySmall,
+              style: profileMuted,
             ),
             const SizedBox(height: Sp.x2),
             ClipRRect(
               borderRadius: BorderRadius.circular(R.pill),
               child: LinearProgressIndicator(value: _progress, minHeight: 5),
             ),
-          ] else if (has) ...[
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: C.bad50,
-                    borderRadius: BorderRadius.circular(R.md),
-                  ),
-                  child: const Icon(Icons.picture_as_pdf_rounded,
-                      size: 20, color: C.bad500),
-                ),
-                const SizedBox(width: Sp.x3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        profile?.resumeName ?? 'Your CV',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      Text(
-                        [
-                          if (profile?.resumeSize != null)
-                            fileSizeLabel(profile!.resumeSize),
-                          if (profile?.resumeUploadedAt != null)
-                            'uploaded ${timeAgo(profile!.resumeUploadedAt)}',
-                        ].join(' · '),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ] else ...[
-            Text(
-              'Recruiters look for a CV first. Upload yours as a PDF or Word '
-              'document — up to 5 MB.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: Sp.x4),
-            PrimaryButton(
-              label: 'Upload your CV',
-              icon: Icons.upload_file_rounded,
-              onPressed: _upload,
-            ),
           ],
-          if (_progress == null) ...[
-            const SizedBox(height: Sp.x2),
-            // The highest-value shortcut in the app: typing a profile on a
-            // phone is the worst part of the experience, and the parser
-            // already exists.
-            Center(
-              child: TextButton.icon(
-                onPressed: () => context.push(Routes.importCv),
-                icon: const Icon(Icons.auto_fix_high_rounded, size: 17),
-                label: Text(
-                  has
-                      ? 'Fill my profile from a CV'
-                      : 'Or fill my profile from a CV',
+        ),
+      );
+    } else if (has) {
+      final name = profile?.resumeName ?? 'Your CV';
+      body = FloodCard(
+        child: Row(
+          children: [
+            _FileBadge(name: name),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink900),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    [
+                      if (profile?.resumeUploadedAt != null)
+                        'Updated ${niceDate(profile!.resumeUploadedAt)}',
+                      if (profile?.resumeSize != null) fileSizeLabel(profile!.resumeSize),
+                    ].join(' · '),
+                    style: profileMuted,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            _ReplaceButton(onPressed: _upload),
+          ],
+        ),
+      );
+    } else {
+      body = ProfilePrompt(
+        title: 'Upload your CV',
+        blurb: 'Recruiters look for a CV first. PDF or Word, up to 5 MB.',
+        actionLabel: 'Upload',
+        onAdd: _upload,
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        body,
+        if (!uploading)
+          // The highest-value shortcut in the app: typing a profile on a
+          // phone is the worst part of the experience, and the parser
+          // already exists.
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => context.push(Routes.importCv),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(Touch.primary, Touch.primary),
+                foregroundColor: C.brand500,
+                textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+              icon: const Icon(Icons.auto_fix_high_rounded, size: 17),
+              label: Text(
+                has ? 'Fill my profile from a CV' : 'Or fill my profile from a CV',
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The pale-red file tile carrying the file's extension ("PDF", "DOCX").
+class _FileBadge extends StatelessWidget {
+  const _FileBadge({required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = name.lastIndexOf('.');
+    final ext = dot > 0 && dot < name.length - 1 ? name.substring(dot + 1).toUpperCase() : 'CV';
+    return ExcludeSemantics(
+      child: Container(
+        width: 42,
+        height: 50,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFE8E3),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          ext.length > 4 ? ext.substring(0, 4) : ext,
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFC22F0A)),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReplaceButton extends StatelessWidget {
+  const _ReplaceButton({required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Replace CV',
+      excludeSemantics: true,
+      child: Material(
+        color: const Color(0xFFEDF4FF),
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: const SizedBox(
+            height: Touch.primary,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  'Replace',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E4BD8)),
                 ),
               ),
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -182,6 +243,7 @@ class _ResumeCardState extends ConsumerState<ResumeCard> {
 Future<void> uploadPhoto(BuildContext context, WidgetRef ref) async {
   final source = await showModalBottomSheet<ImageSource>(
     context: context,
+    useRootNavigator: true, // above the floating tab bar
     builder: (context) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,

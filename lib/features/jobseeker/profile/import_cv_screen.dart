@@ -26,10 +26,12 @@ import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/models/models.dart';
 import '../../../data/models/resume_parse.dart';
 import 'profile_controller.dart';
+import 'profile_sections.dart';
 
 const _resumeExtensions = ['pdf', 'doc', 'docx', 'rtf', 'txt'];
 const _maxResumeBytes = 5 * 1024 * 1024;
@@ -198,11 +200,12 @@ class _ImportCvScreenState extends ConsumerState<ImportCvScreen> {
   Widget build(BuildContext context) {
     final parsed = _parsed;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Fill from your CV')),
+    return ProfileSubScaffold(
+      title: 'Fill from your CV',
       body: SafeArea(
+        top: false,
         child: ListView(
-          padding: const EdgeInsets.all(Sp.x4),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
             if (_error != null) ...[
               InlineError(_error!),
@@ -210,32 +213,29 @@ class _ImportCvScreenState extends ConsumerState<ImportCvScreen> {
             ],
 
             if (parsed == null) ...[
-              const PageHero(
+              const _Hero(
                 title: 'Save yourself the typing',
                 subtitle: 'Upload your CV and we will read what we can out of it. '
                     'You choose what to keep — nothing is saved until you say so.',
                 icon: Icons.auto_awesome_rounded,
-                pills: [
-                  (icon: Icons.description_rounded, text: 'PDF or Word'),
-                  (icon: Icons.lock_rounded, text: 'You approve every field'),
-                ],
+                pills: ['PDF or Word', 'You approve every field'],
               ),
               const SizedBox(height: Sp.x5),
               if (_progress != null) ...[
                 const LinearProgressIndicator(),
                 const SizedBox(height: Sp.x4),
               ],
-              PrimaryButton(
+              WideFloodButton(
                 label: 'Choose your CV',
                 icon: Icons.upload_file_rounded,
-                busy: _busy,
+                loading: _busy,
                 onPressed: _pickAndParse,
               ),
               const SizedBox(height: Sp.x3),
               Text(
                 'PDF or Word, up to 5 MB.',
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
+                style: profileMuted,
               ),
             ] else if (parsed.textError != null) ...[
               // The file was unreadable — an image-only scan, most likely. Said
@@ -246,9 +246,9 @@ class _ImportCvScreenState extends ConsumerState<ImportCvScreen> {
                 'If it is a scan, a PDF exported from Word usually works.',
               ),
               const SizedBox(height: Sp.x4),
-              OutlinedButton(
+              FloodOutlineButton(
+                label: 'Try another file',
                 onPressed: () => setState(() => _parsed = null),
-                child: const Text('Try another file'),
               ),
             ] else if (parsed.isEmpty) ...[
               InlineNotice(
@@ -258,34 +258,29 @@ class _ImportCvScreenState extends ConsumerState<ImportCvScreen> {
                 icon: Icons.info_outline_rounded,
               ),
               const SizedBox(height: Sp.x4),
-              OutlinedButton(
+              FloodOutlineButton(
+                label: 'Try another file',
                 onPressed: () => setState(() => _parsed = null),
-                child: const Text('Try another file'),
               ),
             ] else ...[
-              PageHero(
+              _Hero(
                 title: 'Here is what we read',
                 subtitle: 'From ${parsed.fileName}. Untick anything that is wrong — '
                     'this is a best guess, not a fact.',
                 icon: Icons.fact_check_rounded,
                 pills: [
-                  (icon: Icons.checklist_rounded, text: '${parsed.fields.length} fields found'),
-                  if (parsed.skills.isNotEmpty)
-                    (icon: Icons.bolt_rounded, text: '${parsed.skills.length} skills'),
+                  '${parsed.fields.length} fields found',
+                  if (parsed.skills.isNotEmpty) '${parsed.skills.length} skills',
                 ],
               ),
               const SizedBox(height: Sp.x4),
 
-              Container(
-                decoration: BoxDecoration(
-                  color: C.surface,
-                  borderRadius: R.brLg,
-                  border: Border.all(color: C.line),
-                ),
+              FloodCard(
+                padding: EdgeInsets.zero,
                 child: Column(
                   children: [
                     for (var i = 0; i < parsed.fields.length; i++) ...[
-                      if (i > 0) const Divider(height: 1),
+                      if (i > 0) const Divider(height: 1, color: Fx.divider),
                       _FieldTile(
                         field: parsed.fields[i],
                         checked: _keep.contains(parsed.fields[i].key),
@@ -302,12 +297,8 @@ class _ImportCvScreenState extends ConsumerState<ImportCvScreen> {
 
               if (parsed.skills.isNotEmpty) ...[
                 const SizedBox(height: Sp.x3),
-                Container(
-                  decoration: BoxDecoration(
-                    color: C.surface,
-                    borderRadius: R.brLg,
-                    border: Border.all(color: C.line),
-                  ),
+                FloodCard(
+                  padding: EdgeInsets.zero,
                   child: Material(
                     color: Colors.transparent,
                     child: Column(
@@ -329,9 +320,7 @@ class _ImportCvScreenState extends ConsumerState<ImportCvScreen> {
                               runSpacing: Sp.x2,
                               children: [
                                 for (final s in parsed.skills)
-                                  Tag(s,
-                                      background: C.brand50,
-                                      foreground: C.brand700),
+                                  FloodPill.tone(s, FloodPill.blue),
                               ],
                             ),
                           ),
@@ -343,17 +332,21 @@ class _ImportCvScreenState extends ConsumerState<ImportCvScreen> {
               ],
 
               const SizedBox(height: Sp.x5),
-              PrimaryButton(
+              WideFloodButton(
                 label: _keep.isEmpty && !_keepSkills
                     ? 'Nothing selected'
                     : 'Apply ${_keep.length + (_keepSkills ? 1 : 0)} '
                         'change${_keep.length + (_keepSkills ? 1 : 0) == 1 ? '' : 's'}',
-                busy: _busy,
+                loading: _busy,
                 onPressed: _keep.isEmpty && !_keepSkills ? null : _apply,
               ),
               const SizedBox(height: Sp.x3),
               Center(
                 child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(Touch.primary, Touch.primary),
+                    foregroundColor: C.brand500,
+                  ),
                   onPressed: _busy ? null : () => setState(() => _parsed = null),
                   child: const Text('Try another file'),
                 ),
@@ -361,6 +354,67 @@ class _ImportCvScreenState extends ConsumerState<ImportCvScreen> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The screen's lead card: a gradient icon tile, a title, a line of
+/// explanation and a few facts as pills.
+class _Hero extends StatelessWidget {
+  const _Hero({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    this.pills = const [],
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<String> pills;
+
+  @override
+  Widget build(BuildContext context) {
+    return FloodCard(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(gradient: Fx.apply, borderRadius: BorderRadius.circular(14)),
+            child: Icon(icon, size: 22, color: Colors.white),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontFamily: Fonts.display,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: C.ink900,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(subtitle, style: profileMuted),
+                if (pills.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [for (final p in pills) FloodPill.tone(p, FloodPill.violet)],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

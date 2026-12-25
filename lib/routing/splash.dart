@@ -4,9 +4,9 @@
 /// already signed in — `/api/auth/me` takes a round trip, and redirecting
 /// before it answers would make every launch look like a sign-out.
 ///
-/// Drawn in the sign-in family's look (the same dark gradient and violet glow), so the
-/// hand-off to the sign-in screen reads as one surface rather than a white
-/// flash between two blue ones.
+/// Drawn in the sign-in family's look (the same light page and colour blobs),
+/// so the hand-off to the sign-in screen reads as one surface rather than a
+/// flash between two different ones.
 library;
 
 import 'package:flutter/material.dart';
@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
 import '../core/theme/tokens.dart';
+import '../core/widgets/flood.dart';
 import '../features/jobseeker/authentication/auth_backdrop.dart';
 import '../features/jobseeker/authentication/auth_controller.dart';
 
@@ -39,7 +40,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     final name = ref.watch(brandingProvider).valueOrNull?.name ?? 'JobsFlood';
 
     return Scaffold(
-      backgroundColor: AuthColors.navy,
+      backgroundColor: Fx.page,
       body: Stack(
         children: [
           const Positioned.fill(child: AuthBackdrop()),
@@ -50,26 +51,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AuthLogoBadge(name: name, height: 34),
+                    AuthLogo(name: name, height: 36),
                     const SizedBox(height: Sp.x5),
-                    const Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(text: 'AI reads your CV.\n'),
-                          TextSpan(
-                            text: 'Jobs find you.',
-                            style: TextStyle(color: AuthColors.mint),
-                          ),
-                        ],
-                      ),
+                    const AuthHeadline(
+                      lead: 'AI reads your CV.',
+                      highlight: 'Jobs find you.',
+                      breakLine: true,
+                      fontSize: 24,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: Fonts.display,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        height: 1.2,
-                        color: Colors.white,
-                      ),
                     ),
                     const SizedBox(height: Sp.x6),
                     const SizedBox(
@@ -77,7 +66,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                       height: 24,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.4,
-                        valueColor: AlwaysStoppedAnimation(AuthColors.mint),
+                        valueColor: AlwaysStoppedAnimation(C.violet500),
                         semanticsLabel: 'Loading',
                       ),
                     ),

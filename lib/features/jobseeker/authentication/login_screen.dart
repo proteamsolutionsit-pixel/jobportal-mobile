@@ -1,9 +1,10 @@
 /// Sign in.
 ///
-/// The approved redesign's "AI CV scan" screen (`SignInScan` in
-/// `docs/design/mobile-redesign-2026-12/`): the dark gradient top with the
-/// wordmark badge, the headline and a CV being read by a scanning line, and the
-/// form on a white sheet rising over it. The whole screen scrolls, and the
+/// The final design's sign-in (`Main.dc.html` in
+/// `docs/design/mobile-final-2026-12/source/`): the light colourful top with
+/// the wordmark and the "AI-powered" pill, the headline with its gradient
+/// second line, a tilted CV being read by a scanning line, and the form on a
+/// white sheet rising over it. The whole screen scrolls, and the
 /// illustration shrinks on a short phone or at a large text size, so the form
 /// is never cut off.
 ///
@@ -25,7 +26,7 @@ import '../../../core/auth/google_sign_in_service.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
-import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../routing/router.dart';
 import 'auth_backdrop.dart';
@@ -129,9 +130,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AuthSheetHeading(eyebrow: 'AI-POWERED JOB MATCHING', title: 'Sign in to $name'),
-            const SizedBox(height: Sp.x3),
+            const SizedBox(height: 14),
             ..._fields(context, _error ?? notice),
-            const SizedBox(height: Sp.x2),
+            const SizedBox(height: 6),
             AuthSwitchLine(
               prompt: 'New here?',
               action: 'Register and let AI read your CV',
@@ -152,7 +153,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       textInputAction: TextInputAction.next,
       autofillHints: const [AutofillHints.username],
       autocorrect: false,
-      decoration: const InputDecoration(labelText: 'Email ID'),
+      decoration: authInputDecoration(
+        label: 'Email ID',
+        icon: Icons.mail_outline_rounded,
+        tone: FloodPill.blue,
+      ),
       validator: (v) {
         if (_fieldErrors['email'] != null) return _fieldErrors['email'];
         if (v == null || v.trim().isEmpty) {
@@ -168,9 +173,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       textInputAction: TextInputAction.done,
       autofillHints: const [AutofillHints.password],
       onFieldSubmitted: (_) => _submit(),
-      decoration: InputDecoration(
-        labelText: 'Password',
-        suffixIcon: Padding(
+      decoration: authInputDecoration(
+        label: 'Password',
+        icon: Icons.lock_outline_rounded,
+        tone: FloodPill.violet,
+        suffix: Padding(
           padding: const EdgeInsets.only(right: 4),
           child: TextButton(
             onPressed: () => setState(() => _obscure = !_obscure),
@@ -180,7 +187,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               textStyle: const TextStyle(
                 fontFamily: Fonts.body,
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
               ),
             ),
             child: Semantics(
@@ -201,22 +208,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     ),
     Align(
       alignment: Alignment.centerRight,
-      child: TextButton(
+      child: AuthTextLink(
+        label: 'Forgot password?',
         onPressed: () => context.push(Routes.forgotPassword),
-        style: TextButton.styleFrom(
-          foregroundColor: C.brand500,
-          minimumSize: const Size(Touch.min, Touch.primary),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          textStyle: const TextStyle(
-            fontFamily: Fonts.body,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        child: const Text('Forgot password?'),
       ),
     ),
-    PrimaryButton(label: 'Login', busy: _busy, onPressed: _submit),
+    const SizedBox(height: 2),
+    AuthPrimaryButton(label: 'Login', arrow: true, busy: _busy, onPressed: _submit),
     // The other way in.
     //
     // This was "Email me a sign-in code" until 5 Sep 2026, when it became
@@ -227,31 +225,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // NOTHING WAS REMOVED FROM THE SERVER. /api/auth/login-code and its
     // verify route still exist and are unchanged, because the same
     // machinery issues the codes that verify an address from the profile.
-    // What went is this screen's entrance to it.
+    // What went is this screen's entrance to it; the emailed-code door is
+    // still reachable from Forgot password.
     //
     // Rendered ONLY when /api/auth/providers says Google is configured --
     // and while that call is in flight, nothing is drawn rather than a
     // button that appears a beat late under someone already reaching for
-    // Sign in.
+    // Sign in. The "or" rule goes with it: with one way in there is
+    // nothing to choose between.
     ref
         .watch(googleAvailableProvider)
         .maybeWhen(
           data: (on) => on
               ? Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: OutlinedButton.icon(
-                    onPressed: _busy ? null : _google,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(Touch.primary + 2),
-                      foregroundColor: C.ink900,
-                      textStyle: const TextStyle(
-                        fontFamily: Fonts.body,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w500,
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const AuthOrDivider(),
+                      const SizedBox(height: 12),
+                      AuthOutlineButton(
+                        onPressed: _busy ? null : _google,
+                        leading: const GoogleMark(),
+                        label: 'Sign in with Google',
                       ),
-                    ),
-                    icon: const GoogleMark(),
-                    label: const Text('Sign in with Google'),
+                    ],
                   ),
                 )
               : const SizedBox.shrink(),
@@ -274,36 +272,19 @@ class _Hero extends StatelessWidget {
     final h = mq.size.height;
     final big = mq.textScaler.scale(10) / 10 > 1.3;
     final art = h >= 780
-        ? 200.0
+        ? 172.0
         : h >= 700
-        ? 168.0
-        : 128.0;
+        ? 150.0
+        : 118.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: double.infinity,
-          child: Wrap(
-            // A Wrap: at a large text size the pill drops under the logo
-            // rather than squeezing it.
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Sp.x3,
-            runSpacing: 10,
-            children: [
-              AuthLogoBadge(name: name),
-              const AuthAiPill(),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
+        AuthLogoRow(name: name, pill: const AuthAiPill()),
+        SizedBox(height: h >= 700 ? 22 : 14),
         const AuthHeadline(lead: 'AI reads your CV.', highlight: 'Jobs find you.', breakLine: true),
-        const SizedBox(height: 4),
-        const Text(
-          'Upload once. AI matches you to the right roles.',
-          style: TextStyle(fontSize: 13.5, height: 1.4, color: AuthColors.soft),
-        ),
+        const SizedBox(height: 6),
+        const AuthSubline('Upload once. AI matches you to the right roles.'),
         const SizedBox(height: 12),
         Center(child: CvScanIllustration(height: big ? art * 0.8 : art)),
       ],

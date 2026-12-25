@@ -17,9 +17,11 @@ import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/models/models.dart';
 import '../profile/profile_controller.dart';
+import 'settings_parts.dart';
 
 /// How each channel reads, and the tone it wears.
 const _channelLabel = {
@@ -66,15 +68,18 @@ class _NotificationPrefsScreenState extends ConsumerState<NotificationPrefsScree
   Widget build(BuildContext context) {
     final prefs = ref.watch(notificationPrefsProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Notifications'),
-        bottom: _saving
-            ? const PreferredSize(
-                preferredSize: Size.fromHeight(3),
-                child: LinearProgressIndicator(minHeight: 3),
-              )
-            : null,
+    return FloodPage(
+      header: Column(
+        children: [
+          const PushedHeader(
+            title: 'Notifications',
+            subtitle: Text('Choose how we tell you about each update'),
+          ),
+          SizedBox(
+            height: 3,
+            child: _saving ? const LinearProgressIndicator(minHeight: 3) : null,
+          ),
+        ],
       ),
       body: prefs.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -83,33 +88,34 @@ class _NotificationPrefsScreenState extends ConsumerState<NotificationPrefsScree
           onRetry: () => ref.invalidate(notificationPrefsProvider),
         ),
         data: (p) => ListView(
-          padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x4, Sp.x4, Sp.x6),
+          padding: EdgeInsets.fromLTRB(16, 10, 16, 24 + MediaQuery.paddingOf(context).bottom),
           children: [
-            GradientBanner(
-              padding: const EdgeInsets.all(Sp.x4),
-              child: const Row(
+            const FloodCard(
+              color: C.brand50,
+              child: Row(
                 children: [
-                  Icon(Icons.tune_rounded, color: Colors.white),
-                  SizedBox(width: Sp.x3),
+                  IconTile(icon: Icons.tune_rounded, colors: TileGrad.blue),
+                  SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       'Choose how we tell you about each update. You stay in '
                       'control — change it any time.',
-                      style: TextStyle(color: Colors.white, fontSize: 14, height: 1.45),
+                      style: TextStyle(color: C.ink700, fontSize: 13, height: 1.45),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: Sp.x4),
+            const SizedBox(height: 12),
             for (final (i, e) in p.events.indexed) ...[
               _EventCard(
                 event: e,
                 tone: _eventTones[i % _eventTones.length],
+                colors: TileGrad.cycle[i % TileGrad.cycle.length],
                 busy: _saving,
                 onChanged: (c) => _set(p.withChannel(e.column, c)),
               ),
-              const SizedBox(height: Sp.x3),
+              const SizedBox(height: 10),
             ],
           ],
         ),
@@ -122,41 +128,39 @@ class _EventCard extends StatelessWidget {
   const _EventCard({
     required this.event,
     required this.tone,
+    required this.colors,
     required this.busy,
     required this.onChanged,
   });
 
   final NotificationEvent event;
   final Tone tone;
+  final List<Color> colors;
   final bool busy;
   final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(Sp.x4),
-      decoration: BoxDecoration(
-        color: C.surface,
-        borderRadius: R.brLg,
-        border: Border.all(color: C.line),
-        boxShadow: Shadows.sm,
-      ),
+    return FloodCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ToneBadge(icon: _channelIcon(event.channel), tone: tone),
-              const SizedBox(width: Sp.x3),
+              IconTile(icon: _channelIcon(event.channel), colors: colors),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(event.label, style: Theme.of(context).textTheme.titleMedium),
+                    Text(
+                      event.label,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink900),
+                    ),
                     if (event.help != null) ...[
                       const SizedBox(height: 2),
-                      Text(event.help!, style: Theme.of(context).textTheme.bodySmall),
+                      Text(event.help!, style: const TextStyle(fontSize: 12, color: C.ink500, height: 1.4)),
                     ],
                   ],
                 ),
@@ -177,6 +181,7 @@ class _EventCard extends StatelessWidget {
                     color: c == event.channel ? Colors.white : tone.ink,
                   ),
                   showCheckmark: false,
+                  shape: const StadiumBorder(),
                   selected: c == event.channel,
                   selectedColor: tone.solid,
                   backgroundColor: tone.wash,

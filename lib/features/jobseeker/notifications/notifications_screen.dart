@@ -1,4 +1,4 @@
-/// In-app notifications.
+/// In-app notifications — "Updates" in the final design.
 ///
 /// **There is no push transport.** `/api/notifications` is in-app and email
 /// only; FCM/APNs would be genuinely new backend work (task MOB-B-004). So this
@@ -15,46 +15,75 @@ import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/models/models.dart';
 import '../../../routing/router.dart';
 import '../../../routing/shell.dart';
 import '../profile/profile_controller.dart';
+import '../settings/settings_parts.dart';
+
+/// Which heading a notification sits under: "Today" when it was created on the
+/// reader's own calendar day, "Earlier" otherwise.
+///
+/// Read through [parseStamp] (rule 3): the wire stamp is UTC, and the day it
+/// belongs to is the reader's LOCAL day — a 23:30 UTC notice is "today" in
+/// India the next morning.
+String notificationGroup(Object? createdAt, {DateTime? now}) {
+  final ts = parseStamp(createdAt);
+  if (ts == null) return 'Earlier';
+  final d = ts.toLocal();
+  final n = (now ?? DateTime.now()).toLocal();
+  return d.year == n.year && d.month == n.month && d.day == n.day ? 'Today' : 'Earlier';
+}
 
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
+
+  Future<void> _markAll(BuildContext context, WidgetRef ref) async {
+    try {
+      await ref.read(seekerRepositoryProvider).markAllRead();
+      ref.invalidate(notificationsProvider);
+      ref.invalidate(unreadCountProvider);
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        showSnack(context, e.message, bad: true);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifications = ref.watch(notificationsProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Notifications'),
+    return FloodPage(
+      header: PushedHeader(
+        title: 'Updates',
+        // The payload's own unread count, not a count of what is on screen.
+        subtitle: notifications.maybeWhen(
+          data: (list) => Text(list.unread == 0 ? 'All caught up' : '${list.unread} unread'),
+          orElse: () => null,
+        ),
         actions: [
           notifications.maybeWhen(
             data: (list) => list.unread == 0
                 ? const SizedBox.shrink()
                 : TextButton(
-                    onPressed: () async {
-                      try {
-                        await ref.read(seekerRepositoryProvider).markAllRead();
-                        ref.invalidate(notificationsProvider);
-                        ref.invalidate(unreadCountProvider);
-                      } on ApiException catch (e) {
-                        if (context.mounted) {
-                          showSnack(context, e.message, bad: true);
-                        }
-                      }
-                    },
+                    onPressed: () => _markAll(context, ref),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(Touch.primary, Touch.primary),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      foregroundColor: C.brand500,
+                      textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                    ),
                     child: const Text('Mark all read'),
                   ),
             orElse: () => const SizedBox.shrink(),
           ),
-          IconButton(
-            tooltip: 'Notification settings',
-            onPressed: () => context.push(Routes.notificationPrefs),
-            icon: const Icon(Icons.tune_rounded, size: 20),
+          FloodIconBox(
+            icon: Icons.tune_rounded,
+            label: 'Notification settings',
+            onTap: () => context.push(Routes.notificationPrefs),
           ),
         ],
       ),
@@ -74,33 +103,31 @@ class NotificationsScreen extends ConsumerWidget {
             );
           }
 
+          // A heading wherever the group changes, in the server's order.
+          final now = DateTime.now();
+          final rows = <Widget>[];
+          String? group;
+          for (final n in list.items) {
+            final g = notificationGroup(n.createdAt, now: now);
+            if (g != group) {
+              rows.add(GroupLabel(g, padding: const EdgeInsets.fromLTRB(6, 18, 6, 8)));
+              group = g;
+            }
+            rows.add(Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _NotificationTile(notification: n),
+            ));
+          }
+
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(notificationsProvider);
               ref.invalidate(unreadCountProvider);
             },
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x4, Sp.x4, Sp.x6),
-              itemCount: list.items.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(height: Sp.x3),
-              itemBuilder: (context, i) {
-                if (i == 0) {
-                  return PageHero(
-                    title: 'Your updates',
-                    subtitle: 'Every move on your applications, as it happens.',
-                    icon: Icons.notifications_active_rounded,
-                    pills: [
-                      // The payload's own unread count, not a count of
-                      // what is on screen.
-                      (
-                        icon: Icons.mark_email_unread_rounded,
-                        text: list.unread == 0 ? 'All caught up' : '${list.unread} unread',
-                      ),
-                    ],
-                  );
-                }
-                return _NotificationTile(notification: list.items[i - 1]);
-              },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
+              children: rows,
             ),
           );
         },
@@ -113,16 +140,25 @@ class _NotificationTile extends ConsumerWidget {
   const _NotificationTile({required this.notification});
   final NotificationOut notification;
 
-  Tone get _tone => switch (notification.kind) {
-        'application.shortlisted' => Tones.ok,
-        'application.stage' => Tones.violet,
-        'application.rejected' => Tones.sky,
-        'application.received' => Tones.brand,
-        _ => Tones.amber,
+  List<Color> get _colors => switch (notification.kind) {
+        'application.shortlisted' => TileGrad.green,
+        'application.stage' => TileGrad.violet,
+        'application.rejected' => TileGrad.sky,
+        'application.received' => TileGrad.blue,
+        _ => TileGrad.amber,
+      };
+
+  /// The 1.5px outline an unread card wears, in its tile's family.
+  Color get _border => switch (notification.kind) {
+        'application.shortlisted' => const Color(0xFFCDEBCF),
+        'application.stage' => const Color(0xFFE2D6FF),
+        'application.rejected' => const Color(0xFFC2E5FB),
+        'application.received' => const Color(0xFFC9D6FF),
+        _ => const Color(0xFFF5E2B0),
       };
 
   IconData get _icon => switch (notification.kind) {
-        'application.shortlisted' => Icons.star_outline_rounded,
+        'application.shortlisted' => Icons.star_rounded,
         'application.stage' => Icons.trending_up_rounded,
         'application.rejected' => Icons.info_outline_rounded,
         'application.received' => Icons.person_add_alt_outlined,
@@ -131,79 +167,86 @@ class _NotificationTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tone = _tone;
-    return Material(
-      color: notification.read ? C.surface : tone.wash,
-      borderRadius: R.brLg,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () async {
-          if (!notification.read) {
-            try {
-              await ref.read(seekerRepositoryProvider).markRead(notification.id);
-              ref.invalidate(notificationsProvider);
-              ref.invalidate(unreadCountProvider);
-            } on ApiException {
-              // Failing to mark it read must not block navigation.
-            }
-          }
-          if (!context.mounted) return;
-          // The link becomes a ROUTE. It is never opened as a URL — that would
-          // make navigation a server-controlled primitive.
-          context.push(routeForNotificationLink(notification.link));
-        },
-        child: Container(
-          padding: const EdgeInsets.all(Sp.x4),
-          decoration: BoxDecoration(
-            borderRadius: R.brLg,
-            border: Border.all(color: notification.read ? C.line : tone.border),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ToneBadge(icon: _icon, tone: tone, size: 38),
-              const SizedBox(width: Sp.x3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      notification.title,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: notification.read
-                            ? FontWeight.w500
-                            : FontWeight.w700,
-                        color: C.ink900,
-                        height: 1.35,
-                      ),
+    final unread = !notification.read;
+    const radius = BorderRadius.all(Radius.circular(20));
+    return Semantics(
+      button: true,
+      label: unread ? 'Unread' : null,
+      child: Container(
+        decoration: BoxDecoration(
+          color: C.surface,
+          borderRadius: radius,
+          boxShadow: Fx.cardShadow,
+          border: Border.all(color: unread ? _border : Colors.transparent, width: 1.5),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () async {
+              if (!notification.read) {
+                try {
+                  await ref.read(seekerRepositoryProvider).markRead(notification.id);
+                  ref.invalidate(notificationsProvider);
+                  ref.invalidate(unreadCountProvider);
+                } on ApiException {
+                  // Failing to mark it read must not block navigation.
+                }
+              }
+              if (!context.mounted) return;
+              // The link becomes a ROUTE. It is never opened as a URL — that
+              // would make navigation a server-controlled primitive.
+              context.push(routeForNotificationLink(notification.link));
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  IconTile(icon: _icon, colors: _colors, size: 44),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: Text(
+                            notification.title,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+                              color: C.ink900,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                        if (notification.body != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            notification.body!,
+                            style: const TextStyle(fontSize: 12, color: C.ink500, height: 1.4),
+                          ),
+                        ],
+                        const SizedBox(height: 5),
+                        Text(
+                          timeAgo(notification.createdAt),
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: C.ink400),
+                        ),
+                      ],
                     ),
-                    if (notification.body != null) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        notification.body!,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                    const SizedBox(height: Sp.x2),
-                    Text(
-                      timeAgo(notification.createdAt),
-                      style: const TextStyle(fontSize: 12, color: C.ink400),
-                    ),
-                  ],
-                ),
-              ),
-              if (!notification.read)
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(top: 6, left: Sp.x2),
-                  decoration: BoxDecoration(
-                    color: tone.solid,
-                    shape: BoxShape.circle,
                   ),
-                ),
-            ],
+                  if (unread)
+                    Container(
+                      width: 9,
+                      height: 9,
+                      margin: const EdgeInsets.only(top: 2),
+                      decoration: const BoxDecoration(color: C.cta500, shape: BoxShape.circle),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

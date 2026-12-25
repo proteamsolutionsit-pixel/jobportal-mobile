@@ -16,9 +16,11 @@ import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/models/models.dart';
 import 'profile_controller.dart';
+import 'profile_sections.dart';
 
 class LinksScreen extends ConsumerWidget {
   const LinksScreen({super.key});
@@ -27,12 +29,16 @@ class LinksScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final links = ref.watch(linksProvider);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Online presence')),
-      floatingActionButton: FloatingActionButton.extended(
+    final count = links.valueOrNull?.length;
+
+    return ProfileSubScaffold(
+      title: 'Online presence',
+      subtitle: 'Your LinkedIn, portfolio or GitHub — show recruiters more.',
+      pill: count == null || count == 0 ? null : '$count ${count == 1 ? 'link' : 'links'}',
+      bottom: WideFloodButton(
+        label: 'Add link',
+        icon: Icons.add_rounded,
         onPressed: () => _showLinkSheet(context, ref, null),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add link'),
       ),
       body: links.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -51,29 +57,13 @@ class LinksScreen extends ConsumerWidget {
           }
 
           return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x4, Sp.x4, 96),
-            itemCount: list.length + 1,
-            separatorBuilder: (_, _) => const SizedBox(height: Sp.x3),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            itemCount: list.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, i) {
-              if (i == 0) {
-                return PageHero(
-                  title: 'Online presence',
-                  subtitle: 'Your LinkedIn, portfolio or GitHub — show recruiters more.',
-                  icon: Icons.public_rounded,
-                  pills: [
-                    (icon: Icons.link_rounded, text: '${list.length} ${list.length == 1 ? 'link' : 'links'}'),
-                  ],
-                );
-              }
-              final link = list[i - 1];
-              return Container(
-                padding: const EdgeInsets.all(Sp.x3),
-                decoration: BoxDecoration(
-                  color: C.surface,
-                  borderRadius: R.brLg,
-                  border: Border.all(color: C.line),
-                  boxShadow: Shadows.sm,
-                ),
+              final link = list[i];
+              return FloodCard(
+                padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
                 child: Row(
                   children: [
                     link.isSafe
@@ -87,7 +77,7 @@ class LinksScreen extends ConsumerWidget {
                             tone: (wash: C.bad50, border: C.bad50, ink: C.bad600, solid: C.bad500),
                             size: 38,
                           ),
-                    const SizedBox(width: Sp.x3),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,13 +86,13 @@ class LinksScreen extends ConsumerWidget {
                             link.label ?? link.url,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleSmall,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink900),
                           ),
                           Text(
                             link.url,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style: profileMuted,
                           ),
                           if (!link.isSafe)
                             const Padding(
@@ -116,6 +106,7 @@ class LinksScreen extends ConsumerWidget {
                       ),
                     ),
                     PopupMenuButton<String>(
+                      tooltip: 'More',
                       icon: const Icon(Icons.more_vert_rounded, size: 20),
                       onSelected: (value) async {
                         if (value == 'edit') {
@@ -246,7 +237,7 @@ class _LinkSheetState extends ConsumerState<_LinkSheet> {
         children: [
           Text(
             widget.existing == null ? 'Add a link' : 'Edit link',
-            style: Theme.of(context).textTheme.titleLarge,
+            style: sheetTitleStyle,
           ),
           const SizedBox(height: Sp.x4),
           if (_error != null) ...[
@@ -272,7 +263,7 @@ class _LinkSheetState extends ConsumerState<_LinkSheet> {
             ),
           ),
           const SizedBox(height: Sp.x5),
-          PrimaryButton(label: 'Save', busy: _busy, onPressed: _save),
+          WideFloodButton(label: 'Save', loading: _busy, onPressed: _save),
         ],
       ),
     );

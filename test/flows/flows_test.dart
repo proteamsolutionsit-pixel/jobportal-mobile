@@ -28,7 +28,6 @@ import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:jobportal_mobile/core/network/api_client.dart';
 import 'package:jobportal_mobile/core/network/csrf_interceptor.dart';
 import 'package:jobportal_mobile/core/providers.dart';
-import 'package:jobportal_mobile/core/widgets/common.dart';
 import 'package:jobportal_mobile/main.dart';
 
 const _base = 'http://127.0.0.1:8000';
@@ -167,12 +166,21 @@ Future<void> settle(WidgetTester tester, [int frames = 14]) async {
 /// card; the job rails sit below them, and a ListView does not build what is
 /// off screen, so a finder for a rail's card finds nothing until it is
 /// scrolled to — exactly as a person would have to.
+/// The home feed's assistant card (final design, Dec 2026).
+const _askLabel = 'Ask JobsFlood AI about jobs, your profile or your applications';
+final _askCard = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == _askLabel);
+
 Future<void> scrollHomeTo(WidgetTester tester, Finder finder) async {
   // Step down a screen at a time until it is built. Pass a plain finder, not
   // `.first`: a first-finder throws while nothing matches, which is exactly
   // the state this loop is waiting out.
-  for (var i = 0; i < 12 && finder.evaluate().isEmpty; i++) {
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+  // 20 steps: the final design's home is a long feed (~3,600px).
+  for (var i = 0; i < 20 && finder.evaluate().isEmpty; i++) {
+    // The page's own vertical list: the feed also holds horizontal rails.
+    await tester.drag(
+      find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first,
+      const Offset(0, -300),
+    );
     await settle(tester, 3);
   }
   await tester.ensureVisible(finder.first);
@@ -444,8 +452,8 @@ void main() {
       await tester.tap(find.text('Jobs'));
       await settle(tester);
 
-      // The payload's total, beside the range actually loaded.
-      expect(find.text('Showing 1–1 of 137 jobs'), findsOneWidget);
+      // The payload's total, never the one row actually loaded.
+      expect(find.text('137 jobs found'), findsOneWidget);
       expect(find.text('Senior Accountant'), findsWidgets);
     });
 
@@ -466,7 +474,7 @@ void main() {
       await tester.tap(find.text('Jobs'));
       await settle(tester);
 
-      expect(find.text('Showing 1–1 of 500+ jobs'), findsOneWidget);
+      expect(find.text('500+ jobs found'), findsOneWidget);
     });
 
     testWidgets('an empty result offers a way onward', (tester) async {
@@ -522,7 +530,7 @@ void main() {
       await tester.tap(find.text('Senior Accountant').first);
       await settle(tester);
 
-      expect(find.text('Job details'), findsOneWidget);
+      expect(find.text('About the job'), findsOneWidget);
       expect(find.text('Own the monthly close.'), findsOneWidget);
       expect(find.text('Apply now'), findsOneWidget);
     });
@@ -841,7 +849,7 @@ void main() {
 
       await tester.pumpWidget(h.app);
       await settle(tester);
-      await tester.tap(find.text('Applications').last);
+      await tester.tap(find.text('Applied').last);
       await settle(tester);
 
       expect(
@@ -879,7 +887,7 @@ void main() {
 
       await tester.pumpWidget(h.app);
       await settle(tester);
-      await tester.tap(find.text('Applications').last);
+      await tester.tap(find.text('Applied').last);
       await settle(tester);
 
       await tester.tap(find.text('Withdraw'));
@@ -900,7 +908,7 @@ void main() {
 
       await tester.pumpWidget(h.app);
       await settle(tester);
-      await tester.tap(find.text('Applications').last);
+      await tester.tap(find.text('Applied').last);
       await settle(tester);
 
       expect(find.text('No applications yet'), findsOneWidget);
@@ -1001,7 +1009,7 @@ void main() {
 
       expect(find.text('12'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.notifications_rounded).first);
+      await tester.tap(find.byIcon(Icons.notifications_none_rounded).first);
       await settle(tester);
 
       expect(find.text('You were shortlisted'), findsOneWidget);
@@ -1074,15 +1082,16 @@ void main() {
       await tester.pumpWidget(h.app);
       await settle(tester);
 
-      expect(
-        find.descendant(of: find.byType(StatTile), matching: find.text('Applications')),
-        findsOneWidget,
-      );
-      expect(find.text('37'), findsOneWidget);
-      expect(find.text('1+'), findsOneWidget);
-      expect(find.text('5'), findsOneWidget);
-      expect(find.text('62%'), findsWidgets);
-      expect(find.bySemanticsLabel('Ask the assistant'), findsOneWidget);
+      // Final design (Dec 2026): the applications card in the top row and the
+      // tracker both read the payload's 37, never the one row on the page;
+      // stage counts derived from that page carry a "+" (they are floors).
+      expect(find.text('Applications'), findsOneWidget);
+      expect(find.text('37'), findsWidgets);
+      expect(find.text('1'), findsNothing);
+      expect(find.textContaining('1+'), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp(r'62% complete')), findsWidgets);
+      await scrollHomeTo(tester, _askCard);
+      expect(_askCard, findsOneWidget);
     });
   });
 
@@ -1090,8 +1099,8 @@ void main() {
     Future<void> openAssistant(WidgetTester tester, Harness h) async {
       await tester.pumpWidget(h.app);
       await settle(tester);
-      await tester.ensureVisible(find.bySemanticsLabel('Ask the assistant'));
-      await tester.tap(find.bySemanticsLabel('Ask the assistant'));
+      await scrollHomeTo(tester, _askCard);
+      await tester.tap(_askCard);
       await settle(tester);
     }
 
@@ -1340,9 +1349,10 @@ void main() {
 
     testWidgets('sort is offered and sent', (tester) async {
       final (_, sent) = await onJobs(tester);
-      expect(find.text('Most recent'), findsOneWidget);
+      expect(find.text('Newest first'), findsOneWidget);
+      expect(find.byTooltip('Sort by'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Sort by'));
+      await tester.tap(find.text('Newest first'));
       await settle(tester);
       await tester.tap(find.text('Highest salary').last);
       await settle(tester);

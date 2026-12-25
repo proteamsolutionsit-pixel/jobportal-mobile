@@ -35,9 +35,11 @@ import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/autosuggest.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/models/models.dart';
 import 'profile_controller.dart';
+import 'profile_sections.dart';
 
 class HistoryScreen extends ConsumerWidget {
   const HistoryScreen({super.key, required this.kind});
@@ -47,12 +49,22 @@ class HistoryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final entries = ref.watch(historyProvider(kind));
 
-    return Scaffold(
-      appBar: AppBar(title: Text(kind.label)),
-      floatingActionButton: FloatingActionButton.extended(
+    final count = entries.valueOrNull?.length;
+
+    return ProfileSubScaffold(
+      title: kind.label,
+      subtitle: switch (kind) {
+        HistoryKind.employment => 'The roles you have held, newest first.',
+        HistoryKind.education => 'Your qualifications — recruiters filter by these.',
+        HistoryKind.certifications => 'Certifications that make you stand out.',
+      },
+      // The whole list: the server returns every row, capped at
+      // MAX_HISTORY_ENTRIES, not a page of them.
+      pill: count == null || count == 0 ? null : '$count added',
+      bottom: WideFloodButton(
+        label: 'Add',
+        icon: Icons.add_rounded,
         onPressed: () => _showEntrySheet(context, kind, null),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add'),
       ),
       body: entries.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -87,31 +99,10 @@ class HistoryScreen extends ConsumerWidget {
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(historyProvider(kind)),
             child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x4, Sp.x4, 96),
-              itemCount: list.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(height: Sp.x3),
-              itemBuilder: (context, i) {
-                if (i == 0) {
-                  return PageHero(
-                    title: kind.label,
-                    subtitle: switch (kind) {
-                      HistoryKind.employment => 'The roles you have held, newest first.',
-                      HistoryKind.education => 'Your qualifications — recruiters filter by these.',
-                      HistoryKind.certifications => 'Certifications that make you stand out.',
-                    },
-                    icon: _kindIcon(kind),
-                    pills: [
-                      (
-                        icon: Icons.check_circle_rounded,
-                        // The whole list: the server returns every row, capped
-                        // at MAX_HISTORY_ENTRIES, not a page of them.
-                        text: '${list.length} added',
-                      ),
-                    ],
-                  );
-                }
-                return _EntryCard(entry: list[i - 1]);
-              },
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              itemCount: list.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, i) => _EntryCard(entry: list[i]),
             ),
           );
         },
@@ -153,14 +144,8 @@ class _EntryCard extends ConsumerWidget {
       if (entry case EducationEntry(:final grade?)) Tag('Grade $grade'),
     ];
 
-    return Container(
-      padding: const EdgeInsets.all(Sp.x4),
-      decoration: BoxDecoration(
-        color: C.surface,
-        borderRadius: R.brLg,
-        border: Border.all(color: C.line),
-        boxShadow: Shadows.sm,
-      ),
+    return FloodCard(
+      padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -177,10 +162,13 @@ class _EntryCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(entry.title, style: text.titleMedium),
+                    Text(
+                      entry.title,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink900, height: 1.3),
+                    ),
                     if (entry.subtitle != null) ...[
                       const SizedBox(height: 2),
-                      Text(entry.subtitle!, style: text.bodySmall),
+                      Text(entry.subtitle!, style: profileMuted),
                     ],
                   ],
                 ),
@@ -755,18 +743,19 @@ class _HistoryEntrySheetState extends ConsumerState<HistoryEntrySheet> {
                     widget.existing == null
                         ? 'Add ${widget.kind.label.toLowerCase()}'
                         : 'Edit entry',
-                    style: Theme.of(context).textTheme.titleLarge,
+                    style: sheetTitleStyle,
                   ),
                 ),
                 IconButton(
                   tooltip: 'Close',
+                  constraints: const BoxConstraints(minWidth: Touch.primary, minHeight: Touch.primary),
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close_rounded),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1),
+          const Divider(height: 1, color: Fx.divider),
           Expanded(
             child: ListView(
               controller: scrollController,
@@ -793,7 +782,7 @@ class _HistoryEntrySheetState extends ConsumerState<HistoryEntrySheet> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.all(Sp.x4),
-              child: PrimaryButton(label: 'Save', busy: _busy, onPressed: _save),
+              child: WideFloodButton(label: 'Save', loading: _busy, onPressed: _save),
             ),
           ),
         ],

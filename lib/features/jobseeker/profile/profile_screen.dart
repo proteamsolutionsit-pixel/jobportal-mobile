@@ -1,9 +1,15 @@
-/// The seeker's profile.
+/// The seeker's profile — the final design (Dec 2026, "Option C").
 ///
 /// **Card-shaped because the API is.** `PATCH /api/seeker/profile` takes a
 /// required `section`, so the profile is saved a card at a time and the server
 /// decides which fields each section may write (`docs/decisions.md` D-003).
 /// One long form with a single Save is not something this endpoint can express.
+///
+/// **Every number on this screen is the server's.** The strength bar is
+/// `profile_completeness`; the "details missing" count is the seven web
+/// sections below, each tested against a field the server sent. The design
+/// board's "+8% strength" hints are not drawn: they would be completeness
+/// weights, which the server owns and does not send.
 library;
 
 import 'package:flutter/material.dart';
@@ -15,12 +21,13 @@ import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/common.dart';
-import '../../../core/widgets/jf.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/models/models.dart';
 import '../../../routing/router.dart';
 import '../../../routing/shell.dart';
 import '../authentication/auth_controller.dart';
+import 'history_screen.dart';
 import 'profile_controller.dart';
 import 'profile_sections.dart';
 import 'resume_card.dart';
@@ -33,170 +40,237 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(profileProvider);
     final user = ref.watch(currentUserProvider);
+    final unread = ref.watch(unreadCountProvider).valueOrNull ?? 0;
 
     return Scaffold(
-      appBar: MainTopBar(
-        actions: [
-          const NotificationBell(),
-          IconButton(
-            tooltip: 'Settings',
-            onPressed: () => context.push(Routes.settings),
-            constraints: const BoxConstraints(minWidth: Touch.primary, minHeight: Touch.primary),
-            icon: const Icon(Icons.settings_rounded, size: 24, color: C.ink700),
-          ),
-        ],
-      ),
-      body: profile.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) =>
-            ErrorView(error: e, onRetry: () => ref.invalidate(profileProvider)),
-        data: (p) {
-          final missing = profileSections.where((s) => !s.complete(p)).toList();
-          return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(profileProvider),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x3, Sp.x4, Sp.x6),
-              children: [
-                _Header(
-                  profile: p,
-                  verified: user?.isEmailVerified ?? false,
-                  done: profileSections.length - missing.length,
-                ),
-                const SizedBox(height: Sp.x3),
-
-                if (missing.isNotEmpty) ...[
-                  _ThingsLeft(profile: p, missing: missing),
-                  const SizedBox(height: Sp.x3),
+      // The shell paints the page and floats the tab bar over it.
+      backgroundColor: Colors.transparent,
+      body: FloodBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FloodTitleBar(
+                title: 'My profile',
+                actions: [
+                  FloodIconBox(
+                    icon: Icons.notifications_none_rounded,
+                    label: 'Notifications',
+                    badge: unread,
+                    onTap: () => context.push(Routes.notifications),
+                  ),
+                  FloodIconBox(
+                    icon: Icons.settings_rounded,
+                    label: 'Settings',
+                    onTap: () => context.push(Routes.settings),
+                  ),
                 ],
-
-                const ResumeCard(),
-                const SizedBox(height: Sp.x3),
-              SectionCard(
-                title: 'About you',
-                icon: Icons.person_outline_rounded,
-                tone: Tones.brand,
-                actionLabel: 'Edit',
-                onAction: () => showBasicsSheet(context, ref, p),
-                child: Column(
-                  children: [
-                    DetailRow('Headline', p.headline ?? 'Not added'),
-                    DetailRow('Phone', p.phone ?? 'Not added'),
-                    DetailRow('Location', p.currentLocation ?? 'Not added'),
-                    if (p.summary != null && p.summary!.isNotEmpty) ...[
-                      const SizedBox(height: Sp.x2),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          p.summary!,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            height: 1.55,
-                            color: C.ink700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+              ),
+              Expanded(
+                child: profile.when(
+                  loading: () => const Center(child: CircularProgressIndicator()),
+                  error: (e, _) => ErrorView(error: e, onRetry: () => ref.invalidate(profileProvider)),
+                  data: (p) => _ProfileBody(profile: p, verified: user?.isEmailVerified ?? false),
                 ),
               ),
-              const SizedBox(height: Sp.x3),
-
-              SectionCard(
-                title: 'Current role',
-                icon: Icons.work_outline_rounded,
-                tone: Tones.violet,
-                actionLabel: 'Edit',
-                onAction: () => showCareerSheet(context, ref, p),
-                child: Column(
-                  children: [
-                    DetailRow('Designation', p.currentDesignation ?? 'Not added'),
-                    DetailRow('Company', p.currentCompany ?? 'Not added'),
-                    DetailRow(
-                      'Experience',
-                      experienceLabel(p.experienceYears, p.experienceMonths),
-                    ),
-                    DetailRow('Current CTC', inrLakhs(p.currentCtc, fallback: 'Not added')),
-                    DetailRow('Expected CTC', inrLakhs(p.expectedCtc, fallback: 'Not added')),
-                    DetailRow('Notice period', noticeLabel(p.noticePeriodDays)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: Sp.x3),
-
-              SectionCard(
-                title: 'Skills',
-                icon: Icons.bolt_outlined,
-                tone: Tones.amber,
-                actionLabel: p.skills.isEmpty ? 'Add' : 'Edit',
-                onAction: () => context.push(Routes.skills),
-                child: p.skills.isEmpty
-                    ? Text(
-                        'Recruiters search by skill. Adding yours is the single '
-                        'quickest way to be found.',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      )
-                    : Wrap(
-                        spacing: Sp.x2,
-                        runSpacing: Sp.x2,
-                        children: [
-                          // Each skill in its own tone — the same one it
-                          // wears on the web, via toneOf().
-                          for (final s in p.skills) Tag.tone(s.name),
-                        ],
-                      ),
-              ),
-              const SizedBox(height: Sp.x3),
-
-              _HistoryCard(
-                kind: HistoryKind.employment,
-                icon: Icons.business_center_outlined,
-                tone: Tones.teal,
-                empty: 'Add the roles you have held.',
-              ),
-              const SizedBox(height: Sp.x3),
-              _HistoryCard(
-                kind: HistoryKind.education,
-                icon: Icons.school_outlined,
-                tone: Tones.sky,
-                empty: 'Add your qualifications.',
-              ),
-              const SizedBox(height: Sp.x3),
-              _HistoryCard(
-                kind: HistoryKind.certifications,
-                icon: Icons.workspace_premium_outlined,
-                tone: Tones.pink,
-                empty: 'Add any certifications you hold.',
-              ),
-              const SizedBox(height: Sp.x3),
-
-              _LinksCard(),
-              const SizedBox(height: Sp.x3),
-
-              SectionCard(
-                title: 'Preferences',
-                icon: Icons.tune_rounded,
-                tone: Tones.brand,
-                actionLabel: 'Edit',
-                onAction: () => showPreferencesSheet(context, ref, p),
-                child: Column(
-                  children: [
-                    DetailRow(
-                      'Preferred locations',
-                      p.preferredLocationList.isEmpty
-                          ? 'Not added'
-                          : p.preferredLocationList.join(', '),
-                    ),
-                    DetailRow('Highest education', p.highestEducation ?? 'Not added'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: Sp.x3),
-
-              _VisibilityCard(profile: p),
             ],
           ),
-          );
-        },
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileBody extends ConsumerWidget {
+  const _ProfileBody({required this.profile, required this.verified});
+
+  final SeekerProfileOut profile;
+  final bool verified;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = profile;
+    final missing = profileSections.where((s) => !s.complete(p)).toList();
+    final hasSummary = p.summary != null && p.summary!.trim().isNotEmpty;
+
+    Widget gap() => const SizedBox(height: 12);
+
+    return RefreshIndicator(
+      onRefresh: () async => ref.invalidate(profileProvider),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, Fx.navClearance),
+        children: [
+          _Header(profile: p, verified: verified, missing: missing.length),
+
+          const _Heading('Resume'),
+          const ResumeCard(),
+
+          _Heading(
+            'Profile summary',
+            action: hasSummary ? 'Edit' : null,
+            onAction: () => showBasicsSheet(context, ref, p),
+          ),
+          if (hasSummary)
+            FloodCard(
+              child: Text(
+                p.summary!,
+                style: const TextStyle(fontSize: 13.5, height: 1.55, color: C.ink700),
+              ),
+            )
+          else
+            ProfilePrompt(
+              title: 'Add a profile summary',
+              blurb: 'A few lines about your work — the first thing a recruiter reads',
+              onAdd: () => showBasicsSheet(context, ref, p),
+            ),
+
+          _Heading(
+            'Key skills',
+            action: p.skills.isEmpty ? null : 'Edit',
+            onAction: () => context.push(Routes.skills),
+          ),
+          if (p.skills.isEmpty)
+            ProfilePrompt(
+              title: 'Add your key skills',
+              blurb: 'Recruiters search by skill — the quickest way to be found',
+              onAdd: () => context.push(Routes.skills),
+            )
+          else
+            FloodCard(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  // Each skill in its own tone — the same one it wears on the
+                  // web, via toneOf().
+                  for (final s in p.skills) _SkillChip(s.name),
+                  _AddSkillChip(onTap: () => context.push(Routes.skills)),
+                ],
+              ),
+            ),
+
+          const _HistorySection(
+            kind: HistoryKind.employment,
+            icon: Icons.business_center_outlined,
+            emptyTitle: 'Add your employment',
+            emptyBlurb: 'Company, designation and dates — fills your current role',
+          ),
+          const _HistorySection(
+            kind: HistoryKind.education,
+            icon: Icons.school_outlined,
+            emptyTitle: 'Add your highest education',
+            emptyBlurb: 'Degree, college and year',
+          ),
+          const _HistorySection(
+            kind: HistoryKind.certifications,
+            icon: Icons.workspace_premium_outlined,
+            emptyTitle: 'Add a certification',
+            emptyBlurb: 'Certifications help you stand out for specialist roles',
+          ),
+
+          _Heading('Basic details', action: 'Edit', onAction: () => showBasicsSheet(context, ref, p)),
+          FloodCard(
+            padding: const EdgeInsets.all(16),
+            child: ProfileFacts(
+              facts: [
+                (label: 'Headline', value: p.headline),
+                (label: 'Mobile number', value: p.phone),
+                (label: 'Current location', value: p.currentLocation),
+                (label: 'Full name', value: p.fullName),
+              ],
+            ),
+          ),
+
+          _Heading('Current role', action: 'Edit', onAction: () => showCareerSheet(context, ref, p)),
+          FloodCard(
+            padding: const EdgeInsets.all(16),
+            child: ProfileFacts(
+              facts: [
+                (label: 'Designation', value: p.currentDesignation),
+                (label: 'Company', value: p.currentCompany),
+                (label: 'Experience', value: experienceLabel(p.experienceYears, p.experienceMonths)),
+                (label: 'Notice period', value: p.noticePeriodDays == null ? null : noticeLabel(p.noticePeriodDays)),
+                (label: 'Current CTC', value: p.currentCtc == null ? null : inrLakhs(p.currentCtc)),
+                (label: 'Expected CTC', value: p.expectedCtc == null ? null : inrLakhs(p.expectedCtc)),
+              ],
+            ),
+          ),
+
+          _Heading('Job preferences', action: 'Edit', onAction: () => showPreferencesSheet(context, ref, p)),
+          FloodCard(
+            padding: const EdgeInsets.all(16),
+            child: ProfileFacts(
+              facts: [
+                (
+                  label: 'Preferred locations',
+                  value: p.preferredLocationList.isEmpty ? null : p.preferredLocationList.join(', '),
+                ),
+                (label: 'Highest education', value: p.highestEducation),
+              ],
+            ),
+          ),
+
+          const _LinksSection(),
+
+          gap(),
+          gap(),
+          _VisibilityCard(profile: p),
+        ],
+      ),
+    );
+  }
+}
+
+/// The design's section heading, flush with the 16px card gutter.
+class _Heading extends StatelessWidget {
+  const _Heading(this.title, {this.action, this.onAction});
+
+  final String title;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    // FloodSection's look, but with the action link held to the 32px touch
+    // floor rather than Material's padded 48, so a heading with an action and
+    // one without sit the same distance above their card.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 18, 0, 6),
+      child: SizedBox(
+        height: Touch.min,
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: Fonts.display,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: C.ink900,
+                  ),
+                ),
+              ),
+            ),
+            if (action != null)
+              TextButton(
+                onPressed: onAction,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(Touch.primary, Touch.min),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  foregroundColor: C.brand500,
+                  textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+                child: Text(action!),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -204,8 +278,8 @@ class ProfileScreen extends ConsumerWidget {
 
 /// One of the seven profile sections the web profile counts — `SECTIONS` in
 /// `frontend/src/pages/seeker/Profile.tsx`, the same titles, blurbs and
-/// completion tests, so "1 of 7 sections complete" means the same thing on
-/// both. Every test reads a field the server sent; nothing is scored here.
+/// completion tests, so "4 details missing" means the same thing on both.
+/// Every test reads a field the server sent; nothing is scored here.
 typedef ProfileSection = ({
   String key,
   String title,
@@ -260,281 +334,446 @@ final profileSections = <ProfileSection>[
   ),
 ];
 
-/// The web profile's strength words, by the server's completeness.
-({String label, PillTone tone, Color solid, Gradient bar}) _strength(int pc) => pc >= 90
-    ? (label: 'Excellent', tone: Pills.green, solid: C.ok500, bar: const LinearGradient(colors: [C.ok500, C.ok500]))
+/// The web profile's strength words, by the server's completeness, with the
+/// bar colours the design board uses for each band.
+({String label, Color ink, Color track, List<Color> bar}) _strength(int pc) => pc >= 90
+    ? (label: 'Excellent', ink: C.ok600, track: const Color(0xFFDDF1DE), bar: const [C.ok500, C.ok600])
     : pc >= 70
-        ? (label: 'Good', tone: Pills.green, solid: C.ok500, bar: const LinearGradient(colors: [C.ok600, C.ok500]))
+        ? (label: 'Good', ink: C.ok600, track: const Color(0xFFDDF1DE), bar: const [Color(0xFF34C3A5), C.ok500])
         : pc >= 40
-            ? (label: 'Needs work', tone: Pills.amber, solid: C.amber500, bar: const LinearGradient(colors: [C.amber500, Color(0xFFF0B42E)]))
-            : (label: 'Just started', tone: Pills.red, solid: C.bad500, bar: Gradients.strength);
+            ? (label: 'Needs work', ink: const Color(0xFF8A5A00), track: const Color(0xFFF1E6CC), bar: const [Color(0xFFF4B400), Color(0xFFE07A00)])
+            : (label: 'Just started', ink: const Color(0xFFC2275F), track: const Color(0xFFFBE0E9), bar: const [Color(0xFFFF8CBE), C.pink500]);
 
 class _Header extends ConsumerWidget {
-  const _Header({required this.profile, required this.verified, required this.done});
+  const _Header({required this.profile, required this.verified, required this.missing});
 
   final SeekerProfileOut profile;
   final bool verified;
-  final int done;
+  final int missing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pc = profile.profileCompleteness;
+    final p = profile;
+    final pc = p.profileCompleteness.clamp(0, 100);
     final strength = _strength(pc);
 
-    return JfCard(
+    final role = [
+      if (_filled(p.currentDesignation)) p.currentDesignation!,
+      if (_filled(p.currentCompany)) p.currentCompany!,
+    ].join(' · ');
+    final where = [
+      experienceLabel(p.experienceYears, p.experienceMonths),
+      if (_filled(p.currentLocation)) p.currentLocation!,
+    ].join(' · ');
+
+    return FloodCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The web profile's band.
-          const SizedBox(
-            height: 74,
-            child: JfGradientCard(
-              radius: BorderRadius.zero,
-              padding: EdgeInsets.zero,
-              gradient: LinearGradient(
-                begin: Alignment(-0.94, -0.34),
-                end: Alignment(0.94, 0.34),
-                colors: [Color(0xEB275DF5), Color(0xD96A5CF6), Color(0xD97CA3FA)],
-                stops: [0, 0.6, 1],
+          Row(
+            children: [
+              _Photo(profile: p),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      p.fullName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: Fonts.display,
+                        fontSize: 19,
+                        height: 1.25,
+                        fontWeight: FontWeight.w800,
+                        color: C.ink900,
+                      ),
+                    ),
+                    if (role.isNotEmpty)
+                      Text(role, maxLines: 2, overflow: TextOverflow.ellipsis, style: profileMuted)
+                    else if (_filled(p.headline))
+                      Text(p.headline!, maxLines: 2, overflow: TextOverflow.ellipsis, style: profileMuted)
+                    else
+                      // The prompt opens the form that writes it.
+                      InkWell(
+                        onTap: () => showBasicsSheet(context, ref, p),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 6),
+                          child: Text(
+                            'Add a headline',
+                            style: TextStyle(fontSize: 12.5, fontStyle: FontStyle.italic, color: C.ink400),
+                          ),
+                        ),
+                      ),
+                    Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: profileMuted),
+                  ],
+                ),
               ),
-              child: SizedBox.expand(),
-            ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          const SizedBox(height: 12),
+          _EmailRow(email: p.email, verified: verified),
+          const SizedBox(height: 14),
+          Semantics(
+            label: 'Profile $pc% complete',
+            excludeSemantics: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      // 80px of photo in a 50px slot: the top 30px rises over
-                      // the band, as the web's does, without leaving a gap.
-                      SizedBox(
-                        width: 80,
-                        height: 50,
-                        child: Stack(
-                          clipBehavior: Clip.none,
+                  children: [
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
                           children: [
-                            Positioned(top: -30, left: 0, child: _Photo(profile: profile)),
+                            const TextSpan(text: 'Profile strength'),
+                            TextSpan(
+                              text: '  · ${strength.label}',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: strength.ink),
+                            ),
                           ],
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.ink900),
                       ),
-                      const SizedBox(width: Sp.x3),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                profile.fullName,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: Fonts.display,
-                                  fontSize: 20,
-                                  height: 1.25,
-                                  fontWeight: FontWeight.w600,
-                                  color: C.ink900,
-                                ),
-                              ),
-                              // The headline, or the prompt to add one — the
-                              // prompt opens the form that writes it.
-                              if (profile.headline != null && profile.headline!.isNotEmpty)
-                                Text(
-                                  profile.headline!,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 13, color: C.ink700),
-                                )
-                              else
-                                InkWell(
-                                  onTap: () => showBasicsSheet(context, ref, profile),
-                                  child: const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 2),
-                                    child: Text(
-                                      'Add a headline',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontStyle: FontStyle.italic,
-                                        color: C.ink400,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: Sp.x3),
-                Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: JfOutlinePill(
-                              label: 'Import CV',
-                              onPressed: () => context.push(Routes.importCv),
-                            ),
-                          ),
-                          const SizedBox(width: Sp.x2),
-                          Expanded(
-                            child: JfOutlinePill(
-                              label: 'Edit details',
-                              color: C.brand500,
-                              borderColor: C.brand500,
-                              onPressed: () => showBasicsSheet(context, ref, profile),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: Sp.x3),
-                      _InfoBox(
-                        label: 'EMAIL',
-                        value: profile.email,
-                        icon: Icons.mail_rounded,
-                        tone: _Info.blue,
-                        // The badge means something now: registration leaves
-                        // email_verified_at NULL, and signing in with an emailed
-                        // code is what stamps it. Filling in a form proves
-                        // nothing about the address in it.
-                        trailing: verified
-                            ? const JfStatusPill(label: 'Verified', tone: Pills.green)
-                            : Semantics(
-                                button: true,
-                                child: InkWell(
-                                  onTap: () => showVerifyEmailSheet(context),
-                                  borderRadius: R.brPill,
-                                  child: const SizedBox(
-                                    height: Touch.min,
-                                    child: Center(
-                                      child: JfStatusPill(label: 'Verify your email', tone: Pills.amber),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                      ),
-                      const SizedBox(height: Sp.x2),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _InfoBox(
-                              label: 'PHONE',
-                              value: profile.phone ?? 'Not added',
-                              icon: Icons.phone_rounded,
-                              tone: _Info.teal,
-                            ),
-                          ),
-                          const SizedBox(width: Sp.x2),
-                          Expanded(
-                            child: _InfoBox(
-                              label: 'LOCATION',
-                              value: profile.currentLocation ?? 'Not added',
-                              icon: Icons.place_rounded,
-                              tone: _Info.pink,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: Sp.x2),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _InfoBox(
-                              label: 'EXPERIENCE',
-                              value: experienceLabel(profile.experienceYears, profile.experienceMonths),
-                              icon: Icons.work_rounded,
-                              tone: _Info.violet,
-                            ),
-                          ),
-                          const SizedBox(width: Sp.x2),
-                          Expanded(
-                            child: _InfoBox(
-                              label: 'NOTICE',
-                              value: noticeLabel(profile.noticePeriodDays),
-                              icon: Icons.schedule_rounded,
-                              tone: _Info.amber,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: Sp.x3),
-                      // Profile strength: the server's completeness, the web's
-                      // word for it, and the seven-section count.
-                      Container(
-                        padding: const EdgeInsets.all(Sp.x3),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$pc%',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: strength.ink),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: Container(
+                    height: 8,
+                    color: strength.track,
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: pc / 100,
+                      heightFactor: 1,
+                      child: DecoratedBox(
                         decoration: BoxDecoration(
-                          borderRadius: R.brLg,
-                          border: Border.all(color: const Color(0xFFE2E6F5)),
-                          gradient: const LinearGradient(
-                            begin: Alignment(-1, -0.2),
-                            end: Alignment(1, 0.2),
-                            colors: [Color(0xFFEEF3FF), Color(0xFFFDEEF3)],
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            JfRing(
-                              percent: pc,
-                              size: 46,
-                              track: C.line,
-                              fill: strength.solid,
-                            ),
-                            const SizedBox(width: Sp.x3),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 4,
-                                    crossAxisAlignment: WrapCrossAlignment.center,
-                                    children: [
-                                      const Text(
-                                        'Profile strength',
-                                        style: TextStyle(
-                                          fontFamily: Fonts.display,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          color: C.ink900,
-                                        ),
-                                      ),
-                                      JfStatusPill(label: strength.label, tone: strength.tone),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 7),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(3),
-                                    child: Container(
-                                      height: 6,
-                                      color: Colors.white,
-                                      alignment: Alignment.centerLeft,
-                                      child: FractionallySizedBox(
-                                        widthFactor: pc.clamp(0, 100) / 100,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(gradient: strength.bar),
-                                          child: const SizedBox.expand(),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    '$done of ${profileSections.length} sections complete',
-                                    style: const TextStyle(fontSize: 11.5, color: C.ink500),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                          borderRadius: BorderRadius.circular(4),
+                          gradient: LinearGradient(colors: strength.bar),
                         ),
                       ),
-                    ],
+                    ),
                   ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            missing == 0
+                ? 'All ${profileSections.length} sections complete'
+                : '$missing detail${missing == 1 ? '' : 's'} missing — add '
+                    '${missing == 1 ? 'it' : 'them'} to appear in more recruiter searches',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: missing == 0 ? C.ok600 : const Color(0xFFC2275F),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The account's address and whether it is verified.
+///
+/// The badge means something: registration leaves `email_verified_at` NULL,
+/// and signing in with an emailed code (or the verify sheet) is what stamps it.
+/// Filling in a form proves nothing about the address in it.
+class _EmailRow extends StatelessWidget {
+  const _EmailRow({required this.email, required this.verified});
+
+  final String email;
+  final bool verified;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: Touch.primary),
+      padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+      decoration: BoxDecoration(color: Fx.sunk, borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        children: [
+          const Icon(Icons.mail_outline_rounded, size: 16, color: C.brand500),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              email,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.ink800),
+            ),
+          ),
+          const SizedBox(width: 6),
+          if (verified)
+            FloodPill.tone('Verified', FloodPill.green, icon: Icons.check_circle_rounded)
+          else
+            Semantics(
+              button: true,
+              label: 'Verify your email',
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: () => showVerifyEmailSheet(context),
+                borderRadius: R.brPill,
+                child: SizedBox(
+                  height: Touch.primary,
+                  child: Center(
+                    widthFactor: 1,
+                    child: FloodPill.tone('Verify your email', FloodPill.amber),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The photo (or initials) with the camera button that replaces it.
+class _Photo extends ConsumerWidget {
+  const _Photo({required this.profile});
+  final SeekerProfileOut profile;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return SizedBox(
+      width: 76,
+      height: 76,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            top: 4,
+            child: Avatar(path: profile.photoPath, name: profile.fullName, size: 68),
+          ),
+          // A 26px blue disc drawn inside a 32px tap target.
+          Positioned(
+            right: -4,
+            bottom: -4,
+            child: Semantics(
+              label: 'Change photo',
+              button: true,
+              excludeSemantics: true,
+              child: InkResponse(
+                onTap: () => uploadPhoto(context, ref),
+                radius: 20,
+                child: SizedBox(
+                  width: Touch.min,
+                  height: Touch.min,
+                  child: Center(
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: C.brand500,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: const Icon(Icons.photo_camera_outlined, size: 13, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A skill pill in the skill's own tone.
+class _SkillChip extends StatelessWidget {
+  const _SkillChip(this.name);
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tones.of(toneOf(name));
+    return Container(
+      constraints: const BoxConstraints(minHeight: 32),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: t.wash, borderRadius: R.brPill),
+      child: Text(
+        name,
+        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: t.ink, height: 1.3),
+      ),
+    );
+  }
+}
+
+class _AddSkillChip extends StatelessWidget {
+  const _AddSkillChip({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Add skill',
+      excludeSemantics: true,
+      child: CustomPaint(
+        foregroundPainter: const DashedBorderPainter(color: Color(0xFFC3AEFF), radius: 16, width: 1.5),
+        child: Material(
+          color: C.surface,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: const SizedBox(
+              height: 32,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  widthFactor: 1,
+                  child: Text(
+                    '+ Add skill',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.violet600),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Employment, education or certifications: the rows as the server ordered
+/// them, "+ Add" opening the entry form, and a tap on the card opening the
+/// full list where rows are edited and deleted.
+class _HistorySection extends ConsumerWidget {
+  const _HistorySection({
+    required this.kind,
+    required this.icon,
+    required this.emptyTitle,
+    required this.emptyBlurb,
+  });
+
+  final HistoryKind kind;
+  final IconData icon;
+  final String emptyTitle;
+  final String emptyBlurb;
+
+  static const _shown = 3;
+
+  Future<void> _add(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        // Above the floating tab bar, which the shell paints over its own
+        // navigator (extendBody).
+        useRootNavigator: true,
+        isScrollControlled: true,
+        builder: (_) => HistoryEntrySheet(kind: kind),
+      );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries = ref.watch(historyProvider(kind));
+    final empty = entries.valueOrNull?.isEmpty ?? false;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Heading(kind.label, action: empty ? null : '+ Add', onAction: () => _add(context)),
+        entries.when(
+          loading: () => const FloodCard(child: Skeleton(height: 40)),
+          error: (_, _) => FloodCard(
+            onTap: () => ref.invalidate(historyProvider(kind)),
+            child: const Text('Could not load right now. Tap to retry.', style: profileMuted),
+          ),
+          data: (list) {
+            if (list.isEmpty) {
+              return ProfilePrompt(title: emptyTitle, blurb: emptyBlurb, onAdd: () => _add(context));
+            }
+            return FloodCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              onTap: () => context.push(Routes.history(kind)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                // In the order received. history.py's *_order() helpers decide
+                // it, each ending id.desc(); re-sorting here would make this
+                // screen and the resume disagree about the same rows.
+                children: [
+                  for (var i = 0; i < list.length && i < _shown; i++) ...[
+                    if (i > 0) const Divider(height: 1, color: Fx.divider),
+                    _HistoryRow(entry: list[i], icon: icon, first: i == 0),
+                  ],
+                  const Divider(height: 1, color: Fx.divider),
+                  SizedBox(
+                    height: Touch.primary,
+                    child: Row(
+                      children: [
+                        Text(
+                          list.length > _shown ? '+ ${list.length - _shown} more · Manage' : 'Manage',
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.brand500),
+                        ),
+                        const Spacer(),
+                        const Icon(Icons.chevron_right_rounded, size: 20, color: C.brand500),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({required this.entry, required this.icon, required this.first});
+
+  final HistoryEntry entry;
+  final IconData icon;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = [?entry.subtitle, ?entry.period].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: first ? const Color(0xFFEDF4FF) : const Color(0xFFF1F3F9),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 18, color: first ? C.brand500 : const Color(0xFF717B9E)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.title,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink900),
+                ),
+                if (line.isNotEmpty) ...[
+                  const SizedBox(height: 1),
+                  Text(line, style: profileMuted),
+                ],
               ],
             ),
           ),
@@ -544,342 +783,47 @@ class _Header extends ConsumerWidget {
   }
 }
 
-/// The photo, ringed in white over the band, with the camera button that
-/// replaces it.
-class _Photo extends ConsumerWidget {
-  const _Photo({required this.profile});
-  final SeekerProfileOut profile;
+class _LinksSection extends ConsumerWidget {
+  const _LinksSection();
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: Color(0x2E121224), blurRadius: 16)],
-          ),
-          child: Avatar(path: profile.photoPath, name: profile.fullName, size: 72),
-        ),
-        Positioned(
-          right: -2,
-          bottom: -2,
-          child: Semantics(
-            label: 'Change photo',
-            button: true,
-            excludeSemantics: true,
-            child: Material(
-              color: C.brand500,
-              shape: const CircleBorder(side: BorderSide(color: Colors.white, width: 2)),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () => uploadPhoto(context, ref),
-                child: const SizedBox(
-                  width: Touch.min,
-                  height: Touch.min,
-                  child: Icon(Icons.camera_alt_rounded, size: 15, color: Colors.white),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// The colour-coded fact boxes under the profile header.
-typedef _InfoTone = ({Color bg, Color border, Color solid, Color ink});
-
-abstract final class _Info {
-  static const _InfoTone blue = (bg: Color(0xFFEEF3FF), border: Color(0xFFD6E1FD), solid: C.brand500, ink: C.brand500);
-  static const _InfoTone teal = (bg: Color(0xFFE6F6F4), border: Color(0xFFC8EBE7), solid: C.teal500, ink: Color(0xFF0B7D77));
-  static const _InfoTone pink = (bg: Color(0xFFFDEEF3), border: Color(0xFFF7D3DF), solid: C.pink500, ink: Color(0xFFC2275F));
-  static const _InfoTone violet = (bg: Color(0xFFF3EEFF), border: Color(0xFFE2D6FF), solid: C.violet500, ink: Color(0xFF6E38E8));
-  static const _InfoTone amber = (bg: Color(0xFFFFF6E0), border: Color(0xFFF5E2B0), solid: C.amber500, ink: C.warn600);
-}
-
-class _InfoBox extends StatelessWidget {
-  const _InfoBox({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.tone,
-    this.trailing,
-  });
-
-  final String label;
-  final String value;
-  final IconData icon;
-  final _InfoTone tone;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.fromLTRB(8, 7, 10, 7),
-      decoration: BoxDecoration(
-        color: tone.bg,
-        borderRadius: R.brLg,
-        border: Border.all(color: tone.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 26,
-            height: 26,
-            decoration: BoxDecoration(color: tone.solid, shape: BoxShape.circle),
-            child: Icon(icon, size: 14, color: Colors.white),
-          ),
-          const SizedBox(width: Sp.x2),
-          Expanded(
-            child: MergeSemantics(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                      color: tone.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    value,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, color: C.ink900),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (trailing != null) ...[const SizedBox(width: 6), trailing!],
-        ],
-      ),
-    );
-  }
-}
-
-/// "6 things left · 70% to go" — the sections still empty, each opening the
-/// form that fills it. The "to go" figure is 100 minus the server's score.
-class _ThingsLeft extends ConsumerWidget {
-  const _ThingsLeft({required this.profile, required this.missing});
-
-  final SeekerProfileOut profile;
-  final List<ProfileSection> missing;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    VoidCallback? open(String key) => switch (key) {
-          'basics' || 'summary' => () => showBasicsSheet(context, ref, profile),
-          'work' || 'salary' => () => showCareerSheet(context, ref, profile),
-          'skills' => () => context.push(Routes.skills),
-          'education' => () => showPreferencesSheet(context, ref, profile),
-          'resume' => () => context.push(Routes.importCv),
-          _ => null,
-        };
-
-    final pills = [C.brand500, C.violet500, C.teal500, C.amber500, C.pink500, C.lime500, C.sky500];
-
-    return JfCard(
-      borderColor: const Color(0xFFF0D9A0),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${missing.length} thing${missing.length == 1 ? '' : 's'} left',
-                  style: const TextStyle(
-                    fontFamily: Fonts.display,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: C.ink900,
-                  ),
-                ),
-              ),
-              JfStatusPill(
-                label: '${100 - profile.profileCompleteness}% to go',
-                tone: Pills.amber,
-              ),
-            ],
-          ),
-          for (final s in missing)
-            InkWell(
-              onTap: open(s.key),
-              borderRadius: R.brMd,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        color: pills[profileSections.indexOf(s) % pills.length],
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.add_rounded, size: 16, color: Colors.white),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Add ${s.title.toLowerCase()}',
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: C.ink900,
-                            ),
-                          ),
-                          Text(s.blurb, style: const TextStyle(fontSize: 12, color: C.ink500)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HistoryCard extends ConsumerWidget {
-  const _HistoryCard({
-    required this.kind,
-    required this.icon,
-    required this.tone,
-    required this.empty,
-  });
-
-  final HistoryKind kind;
-  final IconData icon;
-  final Tone tone;
-  final String empty;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final entries = ref.watch(historyProvider(kind));
-
-    return SectionCard(
-      title: kind.label,
-      icon: icon,
-      tone: tone,
-      actionLabel: 'Manage',
-      onAction: () => context.push(Routes.history(kind)),
-      child: entries.when(
-        loading: () => const Skeleton(height: 40),
-        error: (_, _) => Text(
-          'Could not load right now.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        data: (list) {
-          if (list.isEmpty) {
-            return Text(empty, style: Theme.of(context).textTheme.bodyMedium);
-          }
-          return Column(
-            // In the order received. history.py's *_order() helpers decide it,
-            // each ending id.desc(); re-sorting here would make this screen and
-            // the resume disagree about the same rows.
-            children: [
-              for (final e in list.take(3))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Sp.x2),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 5),
-                        child: Icon(Icons.circle, size: 7, color: tone.solid),
-                      ),
-                      const SizedBox(width: Sp.x3),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              e.title,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: C.ink800,
-                              ),
-                            ),
-                            // "IIT Delhi, 2016–2020, Grade 8.2" under
-                            // "B.Tech — Computer Science".
-                            if (e.details.isNotEmpty)
-                              Text(
-                                e.details.join(', '),
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (list.length > 3)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '+ ${list.length - 3} more',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _LinksCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final links = ref.watch(linksProvider);
+    final empty = links.valueOrNull?.isEmpty ?? false;
 
-    return SectionCard(
-      title: 'Online presence',
-      icon: Icons.link_rounded,
-      tone: Tones.lime,
-      actionLabel: 'Manage',
-      onAction: () => context.push(Routes.links),
-      child: links.when(
-        loading: () => const Skeleton(height: 32),
-        error: (_, _) => Text(
-          'Could not load right now.',
-          style: Theme.of(context).textTheme.bodySmall,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Heading('Online presence', action: empty ? null : 'Manage', onAction: () => context.push(Routes.links)),
+        links.when(
+          loading: () => const FloodCard(child: Skeleton(height: 32)),
+          error: (_, _) => FloodCard(
+            onTap: () => ref.invalidate(linksProvider),
+            child: const Text('Could not load right now. Tap to retry.', style: profileMuted),
+          ),
+          data: (list) => list.isEmpty
+              ? ProfilePrompt(
+                  title: 'Add your LinkedIn or portfolio',
+                  blurb: 'Show recruiters more of your work',
+                  onAdd: () => context.push(Routes.links),
+                )
+              : FloodCard(
+                  onTap: () => context.push(Routes.links),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final l in list)
+                        FloodPill.tone(
+                          l.label ?? l.url,
+                          l.isSafe ? FloodPill.blue : FloodPill.grey,
+                          icon: l.isSafe ? Icons.link_rounded : Icons.warning_amber_rounded,
+                        ),
+                    ],
+                  ),
+                ),
         ),
-        data: (list) => list.isEmpty
-            ? Text(
-                'Add your LinkedIn, GitHub or portfolio.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              )
-            : Wrap(
-                spacing: Sp.x2,
-                runSpacing: Sp.x2,
-                children: [
-                  for (final l in list)
-                    Tag(l.label ?? l.url, icon: Icons.open_in_new_rounded),
-                ],
-              ),
-      ),
+      ],
     );
   }
 }
@@ -902,35 +846,43 @@ class _VisibilityCard extends ConsumerWidget {
       }
     }
 
-    return SectionCard(
-      title: 'Visibility',
-      icon: Icons.visibility_outlined,
-      tone: Tones.ok,
+    Widget row({
+      required bool value,
+      required ValueChanged<bool> onChanged,
+      required String title,
+      required String subtitle,
+    }) =>
+        SwitchListTile(
+          value: value,
+          onChanged: onChanged,
+          activeThumbColor: Colors.white,
+          activeTrackColor: C.ok500,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          title: Text(
+            title,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink900),
+          ),
+          subtitle: Text(subtitle, style: profileMuted),
+        );
+
+    return FloodCard(
       padding: EdgeInsets.zero,
-      // Material between the card's coloured Container and the tiles: a
-      // ListTile inside a DecoratedBox that paints a background asserts,
-      // because its own ink splashes would be invisible underneath.
-      child: Material(
-        color: Colors.transparent,
-        child: Column(
+      child: Column(
         children: [
-          SwitchListTile(
+          row(
             value: profile.isSearchable,
             onChanged: (v) => set(searchable: v),
-            title: const Text('Let recruiters find me'),
-            subtitle: const Text('Your profile appears in recruiter searches.'),
-            contentPadding: const EdgeInsets.symmetric(horizontal: Sp.x4),
+            title: 'Let recruiters find me',
+            subtitle: 'Show my profile in recruiter search',
           ),
-          const Divider(height: 1),
-          SwitchListTile(
+          const Divider(height: 1, color: Fx.divider),
+          row(
             value: profile.isPublic,
             onChanged: (v) => set(public: v),
-            title: const Text('Public profile page'),
-            subtitle: const Text('Anyone with the link can view your profile.'),
-            contentPadding: const EdgeInsets.symmetric(horizontal: Sp.x4),
+            title: 'Public profile page',
+            subtitle: 'Anyone with the link can view your profile',
           ),
         ],
-        ),
       ),
     );
   }

@@ -12,9 +12,11 @@ import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/autosuggest.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/models/models.dart';
 import '../profile/profile_controller.dart';
+import 'settings_parts.dart';
 
 class AlertsScreen extends ConsumerWidget {
   const AlertsScreen({super.key});
@@ -23,12 +25,26 @@ class AlertsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final alerts = ref.watch(alertsProvider);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Job alerts')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAlertSheet(context, ref),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('New alert'),
+    return FloodPage(
+      header: PushedHeader(
+        title: 'Job alerts',
+        subtitle: alerts.maybeWhen(
+          // The whole list: alerts are not paged.
+          data: (list) => Text(
+            list.isEmpty
+                ? 'New matching jobs, sent to you automatically'
+                : '${list.where((a) => a.isActive).length} active',
+          ),
+          orElse: () => const Text('New matching jobs, sent to you automatically'),
+        ),
+      ),
+      floatingActionButton: SizedBox(
+        width: 148,
+        child: FloodButton(
+          label: 'New alert',
+          icon: Icons.add_rounded,
+          onPressed: () => _showAlertSheet(context, ref),
+        ),
       ),
       body: alerts.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -47,142 +63,111 @@ class AlertsScreen extends ConsumerWidget {
           }
 
           return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x4, Sp.x4, 96),
-            itemCount: list.length + 1,
-            separatorBuilder: (_, _) => const SizedBox(height: Sp.x3),
-            itemBuilder: (context, i) {
-              if (i == 0) {
-                return PageHero(
-                  title: 'Job alerts',
-                  subtitle: 'New matching jobs, sent to you automatically.',
-                  icon: Icons.notifications_active_rounded,
-                  pills: [
-                    // The whole list: alerts are not paged.
-                    (
-                      icon: Icons.bolt_rounded,
-                      text: '${list.where((a) => a.isActive).length} active',
-                    ),
-                  ],
-                );
-              }
-              final alert = list[i - 1];
-              final tone = alert.isActive ? Tones.of(toneOf(alert.name)) : Tones.sky;
-              return Container(
-                padding: const EdgeInsets.all(Sp.x4),
-                decoration: BoxDecoration(
-                  color: C.surface,
-                  borderRadius: R.brLg,
-                  border: Border.all(color: C.line),
-                  boxShadow: Shadows.sm,
-                ),
-                child: Row(
-                  children: [
-                    ToneBadge(
-                      icon: alert.isActive
-                          ? Icons.notifications_active_rounded
-                          : Icons.notifications_paused_rounded,
-                      tone: tone,
-                      size: 38,
-                    ),
-                    const SizedBox(width: Sp.x3),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            alert.name,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: Sp.x2),
-                          Wrap(
-                            spacing: Sp.x2,
-                            runSpacing: Sp.x2,
-                            children: [
-                              if (alert.keywords != null)
-                                Tag(
-                                  alert.keywords!,
-                                  icon: Icons.search_rounded,
-                                  background: Tones.brand.wash,
-                                  foreground: Tones.brand.ink,
-                                ),
-                              if (alert.location != null)
-                                Tag(
-                                  alert.location!,
-                                  icon: Icons.location_on_outlined,
-                                  background: Tones.sky.wash,
-                                  foreground: Tones.sky.ink,
-                                ),
-                              if (alert.minExperience != null)
-                                Tag(
-                                  '${alert.minExperience}+ yrs',
-                                  icon: Icons.work_history_outlined,
-                                ),
-                              // Rupees on the wire; the card reads it in
-                              // lakhs, as the web's does.
-                              if (alert.minSalary != null && alert.minSalary! > 0)
-                                Tag(
-                                  '₹ ${inrLakhs(alert.minSalary)}+',
-                                  icon: Icons.payments_outlined,
-                                  background: Tones.ok.wash,
-                                  foreground: Tones.ok.ink,
-                                ),
-                              if (alert.workMode != null)
-                                Tag(
-                                  labelFor(workModeLabels, alert.workMode),
-                                  icon: Icons.home_work_outlined,
-                                ),
-                              Tag(
-                                alert.frequency == 'daily' ? 'Daily' : 'Weekly',
-                                icon: Icons.schedule_rounded,
-                                background: Tones.violet.wash,
-                                foreground: Tones.violet.ink,
-                              ),
-                              if (!alert.isActive) const Tag('Paused', icon: Icons.pause_rounded),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    Switch(
-                      value: alert.isActive,
-                      onChanged: (_) async {
-                        try {
-                          await ref
-                              .read(seekerRepositoryProvider)
-                              .toggleAlert(alert.id);
-                          ref.invalidate(alertsProvider);
-                        } on ApiException catch (e) {
-                          if (context.mounted) {
-                            showSnack(context, e.message, bad: true);
-                          }
-                        }
-                      },
-                    ),
-                    IconButton(
-                      tooltip: 'Delete alert',
-                      onPressed: () async {
-                        try {
-                          await ref
-                              .read(seekerRepositoryProvider)
-                              .deleteAlert(alert.id);
-                          ref.invalidate(alertsProvider);
-                          if (context.mounted) {
-                            showSnack(context, 'Alert deleted.');
-                          }
-                        } on ApiException catch (e) {
-                          if (context.mounted) {
-                            showSnack(context, e.message, bad: true);
-                          }
-                        }
-                      },
-                      icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                    ),
-                  ],
-                ),
-              );
-            },
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
+            itemCount: list.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, i) => _AlertCard(alert: list[i]),
           );
         },
+      ),
+    );
+  }
+}
+
+class _AlertCard extends ConsumerWidget {
+  const _AlertCard({required this.alert});
+  final JobAlert alert;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = alert.isActive
+        ? TileGrad.cycle[(toneOf(alert.name) - 1) % TileGrad.cycle.length]
+        : const [Color(0xFFB4BAD0), C.ink400];
+    return FloodCard(
+      padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
+      child: Row(
+        children: [
+          IconTile(
+            icon: alert.isActive
+                ? Icons.notifications_active_rounded
+                : Icons.notifications_paused_rounded,
+            colors: colors,
+            size: 42,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  alert.name,
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.ink900),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (alert.keywords != null)
+                      FloodPill.tone(alert.keywords!, FloodPill.blue, icon: Icons.search_rounded),
+                    if (alert.location != null)
+                      FloodPill.tone(alert.location!, FloodPill.teal, icon: Icons.location_on_outlined),
+                    if (alert.minExperience != null)
+                      FloodPill.tone('${alert.minExperience}+ yrs', FloodPill.grey,
+                          icon: Icons.work_history_outlined),
+                    // Rupees on the wire; the card reads it in lakhs, as the
+                    // web's does.
+                    if (alert.minSalary != null && alert.minSalary! > 0)
+                      FloodPill.tone('₹ ${inrLakhs(alert.minSalary)}+', FloodPill.green,
+                          icon: Icons.payments_outlined),
+                    if (alert.workMode != null)
+                      FloodPill.tone(labelFor(workModeLabels, alert.workMode), FloodPill.grey,
+                          icon: Icons.home_work_outlined),
+                    FloodPill.tone(
+                      alert.frequency == 'daily' ? 'Daily' : 'Weekly',
+                      FloodPill.violet,
+                      icon: Icons.schedule_rounded,
+                    ),
+                    if (!alert.isActive)
+                      FloodPill.tone('Paused', FloodPill.amber, icon: Icons.pause_rounded),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          FloodSwitch(
+            value: alert.isActive,
+            onChanged: (_) async {
+              try {
+                await ref.read(seekerRepositoryProvider).toggleAlert(alert.id);
+                ref.invalidate(alertsProvider);
+              } on ApiException catch (e) {
+                if (context.mounted) {
+                  showSnack(context, e.message, bad: true);
+                }
+              }
+            },
+          ),
+          IconButton(
+            tooltip: 'Delete alert',
+            constraints: const BoxConstraints(minWidth: Touch.primary, minHeight: Touch.primary),
+            color: C.ink500,
+            onPressed: () async {
+              try {
+                await ref.read(seekerRepositoryProvider).deleteAlert(alert.id);
+                ref.invalidate(alertsProvider);
+                if (context.mounted) {
+                  showSnack(context, 'Alert deleted.');
+                }
+              } on ApiException catch (e) {
+                if (context.mounted) {
+                  showSnack(context, e.message, bad: true);
+                }
+              }
+            },
+            icon: const Icon(Icons.delete_outline_rounded, size: 20),
+          ),
+        ],
       ),
     );
   }
@@ -328,7 +313,10 @@ class _AlertSheetState extends ConsumerState<AlertSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('New job alert', style: Theme.of(context).textTheme.titleLarge),
+            const Text(
+              'New job alert',
+              style: TextStyle(fontFamily: Fonts.display, fontSize: 20, fontWeight: FontWeight.w800, color: C.ink900),
+            ),
             const SizedBox(height: Sp.x4),
             if (_error != null) ...[
               InlineError(_error!),
@@ -449,7 +437,7 @@ class _AlertSheetState extends ConsumerState<AlertSheet> {
             ),
             const SizedBox(height: Sp.x5),
 
-            PrimaryButton(label: 'Create alert', busy: _busy, onPressed: _save),
+            FloodButton(label: 'Create alert', loading: _busy, onPressed: _save),
           ],
         ),
       ),

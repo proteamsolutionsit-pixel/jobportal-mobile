@@ -19,7 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
-import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../data/models/models.dart';
 import '../../../data/models/screening.dart';
 
@@ -200,7 +200,12 @@ class _ApplySheetState extends ConsumerState<ApplySheet> {
         children: [
           Text(
             questions.isEmpty ? 'Add a note' : 'A few questions from the employer',
-            style: theme.textTheme.titleLarge,
+            style: const TextStyle(
+              fontFamily: Fonts.display,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: C.ink900,
+            ),
           ),
           const SizedBox(height: Sp.x2),
           Text(
@@ -259,10 +264,10 @@ class _ApplySheetState extends ConsumerState<ApplySheet> {
           ],
 
           const SizedBox(height: Sp.x2),
-          PrimaryButton(
+          FloodButton(
             label: 'Send application',
-            cta: true,
-            busy: _sending,
+            trailingArrow: true,
+            loading: _sending,
             onPressed: () => _send(questions),
           ),
           if (questions.isEmpty) ...[

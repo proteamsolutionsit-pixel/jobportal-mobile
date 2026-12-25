@@ -9,9 +9,9 @@ import '../../../core/constants/enums.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/jf.dart';
 import '../../../data/models/models.dart';
-import 'share_job.dart';
 
 /// How many skills a card lists before "+N more" — the web card's limit.
 const _skillLimit = 5;
@@ -25,6 +25,7 @@ class JobCard extends StatelessWidget {
     this.onToggleSave,
     this.closed = false,
     this.trailing,
+    this.applied = false,
   });
 
   final JobOut job;
@@ -37,28 +38,30 @@ class JobCard extends StatelessWidget {
 
   final Widget? trailing;
 
+  /// The candidate already applied — the footer says so.
+  final bool applied;
+
   @override
   Widget build(BuildContext context) {
     final company = job.company?.name ?? 'Confidential';
-    // The employer's tone, hashed from the same text the web hashes
-    // (`toneOf(job.company_name ?? '')` in JobCard.tsx), so the accent bar and
-    // the initials tile agree here and on the site.
+    // The employer's tone, hashed from the same text the web hashes, so the
+    // accent bar and the initials tile agree here and on the site.
     final tone = Tones.of(toneOf(job.company?.name ?? ''));
     final skills = job.skillChips;
     final more = skills.length - _skillLimit;
-    final summary = excerpt(job.description, chars: 165);
+    final closes = _closesSoon(job.expiresAt);
 
-    return JfCard(
-      radius: R.brLg,
-      edge: tone.solid,
+    return FloodCard(
+      accent: tone.solid,
       onTap: onTap,
-      padding: const EdgeInsets.fromLTRB(Sp.x4, 14, 14, 10),
+      padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              CompanyLogo(path: job.company?.logoPath, name: company, size: 44),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,108 +70,67 @@ class JobCard extends StatelessWidget {
                       job.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: Fonts.display,
-                        fontSize: 16,
-                        height: 1.3,
-                        fontWeight: FontWeight.w600,
-                        color: C.ink900,
-                      ),
+                      style: const TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w700, color: C.ink900),
                     ),
-                    const SizedBox(height: 3),
-                    // The reference sits BELOW the title, small and muted, as
-                    // on the web: it is what somebody quotes once they have
-                    // decided to ask about a posting, not what they scan for.
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          company,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13, color: C.ink700),
-                        ),
-                        if (job.referenceCode != null) JfRefChip(job.referenceCode!),
-                      ],
+                    const SizedBox(height: 1),
+                    Text(
+                      company,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5, color: C.ink500),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              // Logo on the right, as the reference boards and the web card
-              // have it: the title owns the left edge because it is what you
-              // scan.
-              CompanyLogo(path: job.company?.logoPath, name: company, size: 42),
+              if (onToggleSave != null) ...[
+                const SizedBox(width: 8),
+                _SaveBox(saved: saved == true, onTap: onToggleSave!),
+              ],
               ?trailing,
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 5,
-            runSpacing: 5,
-            children: _pills(job),
-          ),
-          if (summary.isNotEmpty) ...[
-            const SizedBox(height: Sp.x2),
-            Text(
-              summary,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, height: 1.45, color: C.ink700),
-            ),
-          ],
+          const SizedBox(height: 12),
+          Wrap(spacing: 6, runSpacing: 6, children: _pills(job)),
           if (skills.isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             // Dot-separated rather than chips: at five-plus skills the chips
             // became the loudest thing on the card (the web's reasoning).
             Text(
-              [
-                ...skills.take(_skillLimit),
-                if (more > 0) '+$more more',
-              ].join(' · '),
-              maxLines: 2,
+              [...skills.take(_skillLimit), if (more > 0) '+$more more'].join(' · '),
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12, height: 1.4, color: C.ink500),
             ),
           ],
           if (closed) ...[
             const SizedBox(height: Sp.x2),
-            const Tag(
-              'No longer accepting applications',
-              icon: Icons.lock_outline_rounded,
-              background: C.warn50,
-              foreground: C.warn600,
-            ),
+            FloodPill.tone('No longer accepting applications', FloodPill.amber, icon: Icons.lock_outline_rounded),
           ],
           const SizedBox(height: 10),
           const JfDashedDivider(),
+          const SizedBox(height: 8),
           Row(
             children: [
+              if (job.referenceCode != null) ...[
+                Text(job.referenceCode!, style: _foot),
+                if (job.postedAt != null) const Text(' · ', style: _foot),
+              ],
               Expanded(
                 child: Text(
-                  job.postedAt == null ? '' : niceDate(job.postedAt),
-                  style: const TextStyle(fontSize: 12, color: C.ink500),
+                  job.postedAt == null ? '' : timeAgo(job.postedAt, fallback: ''),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _foot,
                 ),
               ),
-              // Offered only for a live posting — the same rule the web's
-              // share panel applies: a link to a closed job would 404.
-              if (job.isOpen && !closed) _Share(job: job),
-              if (onToggleSave != null)
-                IconButton(
-                  tooltip: saved == true ? 'Remove from saved' : 'Save this job',
-                  constraints: const BoxConstraints(
-                    minWidth: Touch.primary,
-                    minHeight: Touch.primary,
-                  ),
-                  padding: EdgeInsets.zero,
-                  onPressed: onToggleSave,
-                  icon: Icon(
-                    saved == true ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded,
-                    size: 21,
-                    color: saved == true ? C.brand600 : C.ink400,
-                  ),
+              if (applied)
+                FloodPill.tone('✓ Applied', FloodPill.green)
+              else if (closes != null && !closed)
+                FloodPill.tone(closes, FloodPill.pink)
+              else if ((job.applicationCount ?? 0) > 0)
+                Text(
+                  '${job.applicationCount} applicant${job.applicationCount == 1 ? '' : 's'}',
+                  style: _foot,
                 ),
             ],
           ),
@@ -177,8 +139,20 @@ class JobCard extends StatelessWidget {
     );
   }
 
-  /// The facts people compare across cards, each in its own hue — the web's
-  /// `.jmeta--*` pills. The label always carries the meaning.
+  static const _foot = TextStyle(fontSize: 11.5, color: C.ink400, fontWeight: FontWeight.w600);
+
+  /// "Closes in 3 days" inside the last week of a posting, else nothing.
+  static String? _closesSoon(DateTime? expires) {
+    if (expires == null) return null;
+    final days = expires.difference(DateTime.now().toUtc()).inHours / 24;
+    if (days < 0 || days > 7) return null;
+    final d = days.ceil();
+    if (d <= 1) return 'Closes today';
+    return 'Closes in $d days';
+  }
+
+  /// Location (with work mode), salary and experience — the three facts people
+  /// compare across cards, each in its own hue. The label carries the meaning.
   static List<Widget> _pills(JobOut job) {
     // hide_salary is informational — the figures are already blank. payLabel
     // keeps "Negotiable" and "Not disclosed" distinct, and never renders a
@@ -190,58 +164,56 @@ class JobCard extends StatelessWidget {
       period: job.salaryPeriod,
       mode: job.salaryMode,
     );
+    final place = job.location.isEmpty ? 'Location not stated' : job.location;
+    // On-site is the default and, as on the web, unstated.
+    final where = job.workMode == 'onsite' ? place : '$place · ${labelFor(workModeLabels, job.workMode)}';
     return [
-      JfPill(
+      FloodPill.tone(where, FloodPill.blue, semanticsLabel: 'Location'),
+      FloodPill.tone(pay, FloodPill.green, semanticsLabel: 'Salary'),
+      FloodPill.tone(
         experienceRangeLabel(job.minExperience, job.maxExperience),
+        FloodPill.amber,
         semanticsLabel: 'Experience',
       ),
-      JfPill(
-        pay,
-        tone: Pills.green,
-        icon: pay.startsWith('₹') ? null : Icons.currency_rupee_rounded,
-        semanticsLabel: 'Salary',
-      ),
-      JfPill(
-        job.location.isEmpty ? 'Location not stated' : job.location,
-        semanticsLabel: 'Location',
-      ),
-      // work_mode: 'field' renders as "On the Road / Field Work", which is what
-      // people call it. On-site is the default and, as on the web, unstated.
-      if (job.workMode != 'onsite')
-        JfPill(labelFor(workModeLabels, job.workMode), tone: Pills.violet),
-      JfPill(labelFor(skillLevelLabels, job.skillLevel), tone: Pills.level(job.skillLevel)),
       // Rendered in the order received — primary first, then the vocabulary's
-      // order. Re-sorting would make two reads of the same posting disagree.
+      // order. Only when there is more than one: a single type is the default.
       if (job.jobTypes.length > 1)
-        for (final t in job.jobTypes) JfPill(labelFor(jobTypeLabels, t), tone: Pills.sky),
+        for (final t in job.jobTypes) FloodPill.tone(labelFor(jobTypeLabels, t), FloodPill.violet),
     ];
   }
 }
 
-class _Share extends StatelessWidget {
-  const _Share({required this.job});
-  final JobOut job;
+class _SaveBox extends StatelessWidget {
+  const _SaveBox({required this.saved, required this.onTap});
+  final bool saved;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      key: const ValueKey('job-card-save'),
       button: true,
-      label: 'Share this job',
+      label: saved ? 'Remove from saved' : 'Save this job',
       excludeSemantics: true,
-      child: InkWell(
-        onTap: () => showShareJobSheet(context, job: job),
-        borderRadius: R.brPill,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: Touch.primary, minWidth: Touch.primary),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.near_me_rounded, size: 14, color: C.ink500),
-                SizedBox(width: 4),
-                Text('Share', style: TextStyle(fontSize: 12, color: C.ink500)),
-              ],
+      child: InkResponse(
+        onTap: onTap,
+        radius: 24,
+        child: SizedBox(
+          width: Touch.primary,
+          height: Touch.primary,
+          child: Center(
+            child: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: saved ? const Color(0xFFFFE8F0) : Fx.sunk,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                size: 19,
+                color: saved ? C.pink500 : C.ink500,
+              ),
             ),
           ),
         ),

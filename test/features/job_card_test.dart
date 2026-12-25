@@ -149,7 +149,8 @@ void main() {
   testWidgets('work mode "field" reads as what people call it', (tester) async {
     // Humanising the column would give "Field", which is not the thing's name.
     await pumpCard(tester, job(overrides: {'work_mode': 'field'}));
-    expect(find.text('On the Road / Field Work'), findsOneWidget);
+    // Drawn beside the place, as the final design does: "Bengaluru · On the Road / Field Work".
+    expect(find.textContaining('On the Road / Field Work'), findsOneWidget);
   });
 
   testWidgets('multiple job types render, primary first', (tester) async {
@@ -174,7 +175,7 @@ void main() {
   group('the save control', () {
     testWidgets('is absent when no handler is given', (tester) async {
       await pumpCard(tester, job());
-      expect(find.byType(IconButton), findsNothing);
+      expect(find.byKey(const ValueKey('job-card-save')), findsNothing);
     });
 
     testWidgets('reflects saved state and fires', (tester) async {
@@ -187,7 +188,7 @@ void main() {
       );
 
       expect(find.byIcon(Icons.bookmark_rounded), findsOneWidget);
-      await tester.tap(find.byType(IconButton));
+      await tester.tap(find.byKey(const ValueKey('job-card-save')));
       expect(tapped, isTrue);
     });
 
@@ -196,7 +197,7 @@ void main() {
       // the project because the audit's selector excluded a bare <a>.
       await pumpCard(tester, job(), saved: false, onToggleSave: () {});
 
-      final size = tester.getSize(find.byType(IconButton));
+      final size = tester.getSize(find.byKey(const ValueKey('job-card-save')));
       expect(size.width, greaterThanOrEqualTo(44));
       expect(size.height, greaterThanOrEqualTo(44));
     });

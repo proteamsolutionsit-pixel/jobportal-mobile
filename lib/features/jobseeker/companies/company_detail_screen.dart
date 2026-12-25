@@ -1,4 +1,5 @@
-/// One employer, and the roles it has open.
+/// One employer, and the roles it has open — drawn in the final design's light
+/// look (Dec 2026), the same header shape as the job detail.
 library;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/models/models.dart';
 import '../../../routing/router.dart';
@@ -23,65 +25,84 @@ class CompanyDetailScreen extends ConsumerWidget {
     final detail = ref.watch(companyDetailProvider(companyId));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Company')),
-      body: detail.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => ErrorView(
-          error: e,
-          onRetry: () => ref.invalidate(companyDetailProvider(companyId)),
-        ),
-        data: (d) => RefreshIndicator(
-          onRefresh: () async => ref.invalidate(companyDetailProvider(companyId)),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x4, Sp.x4, Sp.x6),
+      backgroundColor: Colors.transparent,
+      body: FloodBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
             children: [
-              _Header(company: d.company),
-              if (d.company.about != null && d.company.about!.trim().isNotEmpty) ...[
-                const SizedBox(height: Sp.x5),
-                SectionCard(
-                  title: 'About',
-                  icon: Icons.apartment_rounded,
-                  tone: Tones.brand,
-                  // Plain Text, never markup. Employer-supplied copy is
-                  // untrusted, and this is the same rule the job description
-                  // and the recruiter note follow.
-                  child: Text(
-                    d.company.about!.trim(),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                child: Row(
+                  children: [
+                    FloodIconBox(
+                      icon: Icons.arrow_back_ios_new_rounded,
+                      label: 'Back',
+                      onTap: () => context.canPop() ? context.pop() : context.go(Routes.companies),
+                    ),
+                  ],
                 ),
-              ],
-              const SizedBox(height: Sp.x5),
-              Row(
-                children: [
-                  ToneBadge(icon: Icons.work_rounded, tone: Tones.ok, size: 32),
-                  const SizedBox(width: Sp.x3),
-                  Text(
-                    // The server's open_jobs where it sent one: the list may be
-                    // a page, and a count of it is not the employer's total.
-                    switch (d.company.jobCount ?? d.jobs.length) {
-                      0 => 'Open roles',
-                      1 => '1 open role',
-                      final n => '$n open roles',
-                    },
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ],
               ),
-              const SizedBox(height: Sp.x3),
-              if (d.jobs.isEmpty)
-                const EmptyState(
-                  icon: Icons.work_outline_rounded,
-                  title: 'Nothing open right now',
-                  message: 'This employer has no live postings today.',
-                )
-              else
-                ...d.jobs.map(
-                  (j) => Padding(
-                    padding: const EdgeInsets.only(bottom: Sp.x3),
-                    child: _RoleRow(job: j),
+              Expanded(
+                child: detail.when(
+                  loading: () => const Center(child: CircularProgressIndicator()),
+                  error: (e, _) => ErrorView(
+                    error: e,
+                    onRetry: () => ref.invalidate(companyDetailProvider(companyId)),
+                  ),
+                  data: (d) => RefreshIndicator(
+                    onRefresh: () async => ref.invalidate(companyDetailProvider(companyId)),
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        14,
+                        16,
+                        Sp.x6 + MediaQuery.paddingOf(context).bottom,
+                      ),
+                      children: [
+                        _Header(company: d.company),
+                        if (d.company.about != null && d.company.about!.trim().isNotEmpty) ...[
+                          const FloodSection(title: 'About', padding: EdgeInsets.fromLTRB(4, 24, 4, 12)),
+                          FloodCard(
+                            padding: const EdgeInsets.all(16),
+                            // Plain Text, never markup. Employer-supplied copy
+                            // is untrusted, and this is the same rule the job
+                            // description and the recruiter note follow.
+                            child: Text(
+                              d.company.about!.trim(),
+                              style: const TextStyle(fontSize: 13.5, height: 1.55, color: Color(0xFF2B3048)),
+                            ),
+                          ),
+                        ],
+                        FloodSection(
+                          // The server's open_jobs where it sent one: the list
+                          // may be a page, and a count of it is not the
+                          // employer's total.
+                          title: switch (d.company.jobCount ?? d.jobs.length) {
+                            0 => 'Open roles',
+                            1 => '1 open role',
+                            final n => '$n open roles',
+                          },
+                          padding: const EdgeInsets.fromLTRB(4, 24, 4, 12),
+                        ),
+                        if (d.jobs.isEmpty)
+                          const EmptyState(
+                            icon: Icons.work_outline_rounded,
+                            title: 'Nothing open right now',
+                            message: 'This employer has no live postings today.',
+                          )
+                        else
+                          ...d.jobs.map(
+                            (j) => Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _RoleRow(job: j),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
+              ),
             ],
           ),
         ),
@@ -97,61 +118,66 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final facts = <String>[
-      if (company.industry != null && company.industry!.isNotEmpty)
-        company.industry!,
+      if (company.industry != null && company.industry!.isNotEmpty) company.industry!,
       if (company.city != null && company.city!.isNotEmpty) company.city!,
-      if (company.sizeBucket != null && company.sizeBucket!.isNotEmpty)
-        '${company.sizeBucket} employees',
+      if (company.sizeBucket != null && company.sizeBucket!.isNotEmpty) '${company.sizeBucket} employees',
     ];
 
-    return GradientBanner(
-      padding: const EdgeInsets.all(Sp.x4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return FloodCard(
+      padding: EdgeInsets.zero,
+      child: Stack(
         children: [
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(R.md + 3),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: 78,
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [C.violet500, Color(0xFF5B6CF9), C.brand500],
+                  stops: [0, .55, 1],
+                ),
+              ),
             ),
-            child: CompanyLogo(path: company.logoPath, name: company.name, size: 60),
           ),
-          const SizedBox(width: Sp.x4),
-          Expanded(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 46, 18, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Container(
+                  width: 62,
+                  height: 62,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(19),
+                    boxShadow: const [BoxShadow(color: Color(0x33273C8C), blurRadius: 20, offset: Offset(0, 8))],
+                  ),
+                  child: CompanyLogo(path: company.logoPath, name: company.name, size: 50),
+                ),
+                const SizedBox(height: 12),
                 Text(
                   company.name,
-                  style: text.headlineSmall?.copyWith(color: Colors.white),
+                  style: const TextStyle(
+                    fontFamily: Fonts.display,
+                    fontSize: 22,
+                    height: 1.25,
+                    fontWeight: FontWeight.w800,
+                    color: C.ink900,
+                  ),
                 ),
                 if (facts.isNotEmpty) ...[
-                  const SizedBox(height: Sp.x1),
-                  Text(
-                    facts.join(' · '),
-                    style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.9)),
-                  ),
+                  const SizedBox(height: 3),
+                  Text(facts.join(' · '), style: const TextStyle(fontSize: 13.5, color: C.ink700)),
                 ],
                 if (company.isVerified) ...[
-                  const SizedBox(height: Sp.x2),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: Sp.x2 + 2, vertical: 4),
-                    decoration: const BoxDecoration(color: Colors.white, borderRadius: R.brPill),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.verified_rounded, size: 14, color: C.ok500),
-                        SizedBox(width: 4),
-                        Text(
-                          'Verified employer',
-                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: C.ok600),
-                        ),
-                      ],
-                    ),
-                  ),
+                  const SizedBox(height: 10),
+                  FloodPill.tone('Verified employer', FloodPill.green, icon: Icons.verified_rounded),
                 ],
               ],
             ),
@@ -169,46 +195,42 @@ class _RoleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-
-    return Material(
-      color: C.surface,
-      borderRadius: R.brLg,
-      child: InkWell(
-        borderRadius: R.brLg,
-        onTap: () => context.push('${Routes.jobs}/${job.id}'),
-        child: Container(
-          padding: const EdgeInsets.all(Sp.x4),
-          decoration: BoxDecoration(
-            borderRadius: R.brLg,
-            border: Border.all(color: C.line),
+    final tone = FloodBarRow.palette[(toneOf(job.title) - 1) % FloodBarRow.palette.length];
+    return FloodCard(
+      onTap: () => context.push('${Routes.jobs}/${job.id}'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(colors: tone, begin: Alignment.topLeft, end: Alignment.bottomRight),
+            ),
+            child: const Icon(Icons.work_outline_rounded, size: 20, color: Colors.white),
           ),
-          child: Row(
-            children: [
-              ToneBadge(icon: Icons.work_outline_rounded, tone: Tones.of(toneOf(job.title)), size: 36),
-              const SizedBox(width: Sp.x3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      job.title,
-                      style: text.titleSmall,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (job.location.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(job.location, style: text.bodySmall),
-                    ],
-                  ],
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  job.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.ink900),
                 ),
-              ),
-              const SizedBox(width: Sp.x2),
-              const Icon(Icons.chevron_right_rounded, size: 20, color: C.ink400),
-            ],
+                if (job.location.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(job.location, style: const TextStyle(fontSize: 12.5, color: C.ink500)),
+                ],
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: 8),
+          const Icon(Icons.chevron_right_rounded, size: 20, color: C.ink400),
+        ],
       ),
     );
   }

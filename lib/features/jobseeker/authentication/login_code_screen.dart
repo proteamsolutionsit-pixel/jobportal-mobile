@@ -31,12 +31,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
-import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
+import '../../../routing/router.dart';
+import 'auth_backdrop.dart';
 import 'auth_controller.dart';
 
 class LoginCodeScreen extends ConsumerStatefulWidget {
@@ -145,139 +148,143 @@ class _LoginCodeScreenState extends ConsumerState<LoginCodeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: C.surface,
-      appBar: AppBar(title: const Text('Sign in by email')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(Sp.x5),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  _sent ? 'Enter your code' : 'We will email you a code',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: Sp.x2),
-                Text(
-                  _sent
-                      ? 'It is six digits and is valid for 10 minutes.'
-                      : 'No password needed — we send a six-digit code to your inbox.',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: Sp.x5),
+    final name = ref.watch(brandingProvider).valueOrNull?.name ?? 'JobsFlood';
+    return AuthScaffold(
+      onBack: () => context.canPop() ? context.pop() : context.go(Routes.login),
+      top: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AuthLogoRow(name: name),
+          const SizedBox(height: 18),
+          const AuthHeadline(lead: 'Sign in', highlight: 'by email.', breakLine: true),
+          const SizedBox(height: 6),
+          const AuthSubline('No password needed — just a code from your inbox.'),
+        ],
+      ),
+      sheet: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AuthSheetHeading(
+            eyebrow: 'SIGN IN WITH A CODE',
+            title: _sent ? 'Enter your code' : 'We will email you a code',
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _sent
+                ? 'It is six digits and is valid for 10 minutes.'
+                : 'No password needed — we send a six-digit code to your inbox.',
+            style: const TextStyle(fontSize: 14, height: 1.45, color: C.ink700),
+          ),
+          const SizedBox(height: Sp.x4),
 
-                if (_error != null) ...[
-                  InlineError(_error!),
-                  const SizedBox(height: Sp.x4),
-                ],
-                if (_notice != null) ...[
-                  InlineNotice(_notice!, icon: Icons.mark_email_read_outlined),
-                  const SizedBox(height: Sp.x4),
-                ],
+          if (_error != null) ...[
+            InlineError(_error!),
+            const SizedBox(height: Sp.x3),
+          ],
+          if (_notice != null) ...[
+            InlineNotice(_notice!, icon: Icons.mark_email_read_outlined),
+            const SizedBox(height: Sp.x3),
+          ],
 
-                TextField(
-                  controller: _email,
-                  enabled: !_sent,
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  autofillHints: const [AutofillHints.username],
-                  decoration: const InputDecoration(
-                    labelText: 'Email address',
-                    prefixIcon: Icon(Icons.mail_outline_rounded, size: 19),
-                  ),
-                ),
-                const SizedBox(height: Sp.x4),
-
-                if (_sent) ...[
-                  TextField(
-                    controller: _code,
-                    keyboardType: TextInputType.number,
-                    autofocus: true,
-                    maxLength: 6,
-                    textAlign: TextAlign.center,
-                    autofillHints: const [AutofillHints.oneTimeCode],
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    style: const TextStyle(
-                      fontSize: 26,
-                      letterSpacing: 10,
-                      fontWeight: FontWeight.w700,
-                      color: C.ink900,
-                    ),
-                    decoration: const InputDecoration(
-                      counterText: '',
-                      hintText: '000000',
-                      hintStyle: TextStyle(
-                        fontSize: 26,
-                        letterSpacing: 10,
-                        color: C.ink400,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    onSubmitted: (_) => _verify(),
-                  ),
-                  const SizedBox(height: Sp.x3),
-
-                  // The cap, stated up front. Discovering it by being refused
-                  // is how people end up entering a dead code repeatedly.
-                  Container(
-                    padding: const EdgeInsets.all(Sp.x3),
-                    decoration: BoxDecoration(
-                      color: C.warn50,
-                      borderRadius: R.brMd,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.info_outline_rounded,
-                            size: 17, color: C.warn600),
-                        const SizedBox(width: Sp.x2),
-                        Expanded(
-                          child: Text(
-                            'After three incorrect attempts this code stops working '
-                            'and you will need a new one.',
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.4,
-                              color: C.warn600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: Sp.x5),
-
-                  PrimaryButton(
-                    label: 'Sign in',
-                    busy: _busy,
-                    onPressed: _verify,
-                  ),
-                  const SizedBox(height: Sp.x3),
-
-                  Center(
-                    child: TextButton(
-                      onPressed: _cooldown > 0 || _busy ? null : _requestCode,
-                      child: Text(
-                        _cooldown > 0
-                            ? 'Send another code in ${_cooldown}s'
-                            : 'Send another code',
-                      ),
-                    ),
-                  ),
-                ] else
-                  PrimaryButton(
-                    label: 'Email me a code',
-                    busy: _busy,
-                    icon: Icons.send_rounded,
-                    onPressed: _requestCode,
-                  ),
-              ],
+          TextField(
+            controller: _email,
+            enabled: !_sent,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            autofillHints: const [AutofillHints.username],
+            decoration: authInputDecoration(
+              label: 'Email address',
+              icon: Icons.mail_outline_rounded,
+              tone: FloodPill.blue,
             ),
           ),
-        ),
+          const SizedBox(height: Sp.x3),
+
+          if (_sent) ...[
+            TextField(
+              controller: _code,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              maxLength: 6,
+              textAlign: TextAlign.center,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: const TextStyle(
+                fontFamily: Fonts.display,
+                fontSize: 26,
+                letterSpacing: 10,
+                fontWeight: FontWeight.w800,
+                color: C.ink900,
+              ),
+              decoration: authInputDecoration(
+                label: 'Six-digit code',
+                counterText: '',
+                hintText: '000000',
+                hintStyle: const TextStyle(
+                  fontSize: 26,
+                  letterSpacing: 10,
+                  color: C.ink400,
+                  fontWeight: FontWeight.w700,
+                ),
+              ).copyWith(floatingLabelBehavior: FloatingLabelBehavior.always),
+              onSubmitted: (_) => _verify(),
+            ),
+            const SizedBox(height: Sp.x3),
+
+            // The cap, stated up front. Discovering it by being refused
+            // is how people end up entering a dead code repeatedly.
+            Container(
+              padding: const EdgeInsets.all(Sp.x3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF4D6),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 17, color: C.warn600),
+                  SizedBox(width: Sp.x2),
+                  Expanded(
+                    child: Text(
+                      'After three incorrect attempts this code stops working '
+                      'and you will need a new one.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: C.warn600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: Sp.x4),
+
+            AuthPrimaryButton(
+              label: 'Sign in',
+              arrow: true,
+              busy: _busy,
+              onPressed: _verify,
+            ),
+            const SizedBox(height: Sp.x2),
+
+            Center(
+              child: AuthTextLink(
+                onPressed: _cooldown > 0 || _busy ? null : _requestCode,
+                label: _cooldown > 0
+                    ? 'Send another code in ${_cooldown}s'
+                    : 'Send another code',
+              ),
+            ),
+          ] else
+            AuthPrimaryButton(
+              label: 'Email me a code',
+              hero: false,
+              busy: _busy,
+              icon: Icons.send_rounded,
+              onPressed: _requestCode,
+            ),
+        ],
       ),
     );
   }

@@ -22,7 +22,6 @@ import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:jobportal_mobile/core/network/api_client.dart';
 import 'package:jobportal_mobile/core/network/csrf_interceptor.dart';
 import 'package:jobportal_mobile/core/providers.dart';
-import 'package:jobportal_mobile/core/widgets/common.dart';
 import 'package:jobportal_mobile/main.dart';
 
 const _base = 'http://127.0.0.1:8000';
@@ -124,22 +123,6 @@ Future<void> _snap(WidgetTester tester, String name) async {
   // ignore: avoid_print
   print('WROTE ${out.absolute.path}');
 }
-
-/// Scroll the first list until [f] is built, then bring it on screen.
-Future<void> _reveal(WidgetTester tester, Finder f) async {
-  // From the top, so a target the list has already scrolled past is found.
-  for (var i = 0; i < 6; i++) {
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, 900));
-    await tester.pump(const Duration(milliseconds: 60));
-  }
-  for (var i = 0; i < 15 && f.evaluate().isEmpty; i++) {
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
-    await tester.pump(const Duration(milliseconds: 60));
-  }
-  await tester.ensureVisible(f.first);
-  await tester.pump(const Duration(milliseconds: 60));
-}
-
 Future<void> _frames(WidgetTester tester, [int n = 20]) async {
   for (var i = 0; i < n; i++) {
     await tester.pump(const Duration(milliseconds: 60));
@@ -346,125 +329,66 @@ void main() {
     ));
     await _frames(tester, 30);
     await _snap(tester, '1-home');
+    final page = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
+    for (var i = 2; i <= 6; i++) {
+      await tester.drag(page.first, const Offset(0, -640));
+      await _frames(tester);
+      await _snap(tester, '$i-home-scrolled');
+    }
 
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -560));
-    await _frames(tester);
-    await _snap(tester, '2-home-scrolled');
-
-    await tester.tap(find.text('Profile').last);
-    await _frames(tester, 30);
-    await _snap(tester, '3-profile');
-
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
-    await _frames(tester);
-    await _snap(tester, '4-profile-scrolled');
-
-    await tester.tap(find.text('Dashboard').last);
-    await _frames(tester);
-    
-    await tester.tap(find.bySemanticsLabel('Ask the assistant'));
-    await _frames(tester, 25);
-    await tester.tap(find.text('How complete is my profile?'));
-    await _frames(tester, 25);
-    await _snap(tester, '5-assistant');
-
-    await tester.pageBack();
-    await _frames(tester);
     await tester.tap(find.text('Jobs').last);
     await _frames(tester, 30);
-    await _snap(tester, '6-jobs');
+    await _snap(tester, '7-jobs');
 
     await tester.tap(find.text('HR Executive').first);
     await _frames(tester, 30);
-    await _snap(tester, '7-job-detail');
-
-    await tester.pageBack();
+    await _snap(tester, '8-job-detail');
+    await tester.drag(page.first, const Offset(0, -600));
     await _frames(tester);
-    await tester.tap(find.text('Applications').last);
+    await _snap(tester, '9-job-detail-scrolled');
+
+    await tester.binding.handlePopRoute(); // system back
+    await _frames(tester);
+    await tester.tap(find.text('Applied').last);
     await _frames(tester, 30);
-    await _snap(tester, '8-applied');
+    await _snap(tester, '10-applied');
 
     await tester.tap(find.text('Saved').last);
     await _frames(tester, 30);
-    await _snap(tester, '9-saved');
+    await _snap(tester, '11-saved');
 
     await tester.tap(find.text('Profile').last);
-    await _frames(tester, 20);
+    await _frames(tester, 30);
+    await _snap(tester, '12-profile');
+    await tester.drag(page.first, const Offset(0, -640));
+    await _frames(tester);
+    await _snap(tester, '13-profile-scrolled');
+
     await tester.tap(find.byIcon(Icons.settings_rounded));
     await _frames(tester, 25);
-    await _snap(tester, '10-settings');
-
-    await tester.tap(find.text('Job alerts'));
-    await _frames(tester, 20);
-    await _snap(tester, '11-alerts');
-    await tester.pageBack();
+    await _snap(tester, '14-settings');
+    await tester.binding.handlePopRoute(); // system back
     await _frames(tester);
 
-    await tester.tap(find.text('Notifications'));
-    await _frames(tester, 20);
-    await _snap(tester, '12-notification-prefs');
-    await tester.pageBack();
-    await _frames(tester);
-
-    await tester.tap(find.text('Change password'));
-    await _frames(tester, 20);
-    await _snap(tester, '13-change-password');
-    await tester.pageBack();
-    await _frames(tester);
-    await tester.pageBack();
-    await _frames(tester);
-
-    // Profile: the edit screens.
-    await _reveal(tester, find.text('Employment'));
-    await tester.tap(find.text('Manage').first);
-    await _frames(tester, 20);
-    await _snap(tester, '14-employment');
-    await tester.pageBack();
-    await _frames(tester);
-
-    await _reveal(tester, find.text('Skills'));
-    await tester.tap(find.descendant(
-      of: find.ancestor(of: find.text('Skills').first, matching: find.byType(SectionCard)),
-      matching: find.byType(TextButton),
-    ));
-    await _frames(tester, 20);
-    await tester.enterText(find.byType(TextField).first, 'HR');
-    await _frames(tester, 20);
-    await _snap(tester, '15-skills');
-    await tester.pageBack();
-    await _frames(tester);
-
-    await _reveal(tester, find.text('Online presence'));
-    await tester.tap(find.text('Manage').last);
-    await _frames(tester, 20);
-    await _snap(tester, '16-links');
-    await tester.pageBack();
-    await _frames(tester);
-
-    await tester.tap(find.byIcon(Icons.notifications_rounded).first);
-    await _frames(tester, 20);
-    await _snap(tester, '17-notifications');
-    await tester.pageBack();
-    await _frames(tester);
-
-    await tester.tap(find.text('Dashboard').last);
-    await _frames(tester);
-    await _reveal(tester, find.text('Browse companies'));
-    await tester.tap(find.text('Browse companies'));
-    await _frames(tester, 20);
-    await _snap(tester, '18-companies');
-    await tester.tap(find.text('Accenture').first);
-    await _frames(tester, 20);
-    await _snap(tester, '19-company');
-    await tester.pageBack();
-    await _frames(tester);
-    await tester.pageBack();
-    await _frames(tester);
-
-    await tester.tap(find.text('Jobs').last);
-    await _frames(tester, 20);
-    await tester.tap(find.byIcon(Icons.tune_rounded).first);
+    await tester.tap(find.byIcon(Icons.notifications_none_rounded).first);
     await _frames(tester, 25);
-    await _snap(tester, '20-filters');
+    await _snap(tester, '15-updates');
+    await tester.binding.handlePopRoute(); // system back
+    await _frames(tester);
+
+    await tester.tap(find.text('Home').last);
+    await _frames(tester, 20);
+    final ask = find.byWidgetPredicate((w) => w is Semantics && (w.properties.label ?? '').startsWith('Ask JobsFlood AI'));
+    for (var i = 0; i < 20 && ask.evaluate().isEmpty; i++) {
+      await tester.drag(page.first, const Offset(0, -400));
+      await _frames(tester, 3);
+    }
+    await tester.ensureVisible(ask.first);
+    await _frames(tester);
+    await tester.tap(ask.first);
+    await _frames(tester, 25);
+    await tester.tap(find.text('How complete is my profile?'));
+    await _frames(tester, 25);
+    await _snap(tester, '16-assistant');
   });
 }

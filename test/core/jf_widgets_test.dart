@@ -81,15 +81,16 @@ void main() {
     expect(find.textContaining('JF-'), findsNothing);
   });
 
-  testWidgets('a job card reads as the web card does', (tester) async {
+  testWidgets('a job card reads as the final design (Dec 2026) draws it', (tester) async {
     await tester.pumpWidget(_host(JobCard(job: _job(reference: 'JF-000003'), onTap: () {})));
     expect(find.text('TD'), findsOneWidget); // the initials tile
     expect(find.text('0 - 2 yrs'), findsOneWidget);
     expect(find.text('Not disclosed'), findsOneWidget); // hidden on the server
-    expect(find.text('Unskilled'), findsOneWidget);
     expect(find.text('Loading · Sorting · Inventory'), findsOneWidget);
-    expect(find.text('Support day-to-day warehouse operations.'), findsOneWidget);
-    expect(find.text('Share'), findsOneWidget);
+    // The final card carries three facts, not the description or the track;
+    // sharing moved to the job page's header.
+    expect(find.text('Support day-to-day warehouse operations.'), findsNothing);
+    expect(find.text('Share'), findsNothing);
   });
 
   testWidgets('the bottom nav marks the selected tab and reports taps', (tester) async {

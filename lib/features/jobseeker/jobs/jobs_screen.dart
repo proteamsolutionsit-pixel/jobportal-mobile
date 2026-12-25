@@ -1,4 +1,5 @@
-/// Job search.
+/// Job search — the final design's Find jobs tab (Dec 2026,
+/// docs/design/mobile-final-2026-12/source/FindJobs.dc.html).
 library;
 
 import 'dart:async';
@@ -12,7 +13,7 @@ import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/autosuggest.dart';
-import '../../../core/widgets/jf.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../data/repositories/jobs_repository.dart';
 import '../../../routing/router.dart';
@@ -108,48 +109,65 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
   Widget build(BuildContext context) {
     final results = ref.watch(jobSearchProvider);
     final query = ref.watch(jobQueryProvider);
+    final unread = ref.watch(unreadCountProvider).valueOrNull ?? 0;
 
-    // The filter sheet can change the place too; keep the box in step when
-    // it holds one place (it cannot show several).
+    // The filter sheet (or a removed chip) can change the place too; keep the
+    // box in step when it holds one place (it cannot show several).
     ref.listen(jobQueryProvider.select((q) => q.locations), (_, next) {
       final text = next.length == 1 ? next.first : '';
       if (_location.text != text && next.length <= 1) _location.text = text;
     });
 
-    final page = results.valueOrNull;
-
-    final band = _SearchBand(
-      search: Autosuggest(
-        controller: _search,
-        hint: 'Skills, designation or company',
-        prefixIcon: Icons.search_rounded,
-        fetch: (term) => ref.read(jobsRepositoryProvider).suggestTitles(term),
-        // Whatever is typed searches, chosen from the list or not.
-        onSubmitted: _submitSearch,
-      ),
-      location: TextField(
-        controller: _location,
-        textInputAction: TextInputAction.search,
-        onSubmitted: (_) => _searchBoth(),
-        decoration: const InputDecoration(
-          hintText: 'Enter location',
-          prefixIcon: Icon(Icons.place_outlined, size: 19, color: C.ink500),
+    final head = <Widget>[
+      SliverToBoxAdapter(
+        child: FloodTitleBar(
+          title: 'Find jobs',
+          actions: [
+            FloodIconBox(
+              icon: Icons.auto_awesome_rounded,
+              label: 'Ask the assistant',
+              color: C.violet500,
+              onTap: () => context.push(Routes.assistant),
+            ),
+            FloodIconBox(
+              icon: Icons.notifications_none_rounded,
+              label: 'Notifications',
+              badge: unread,
+              onTap: () => context.push(Routes.notifications),
+            ),
+          ],
         ),
       ),
-      onSearch: _searchBoth,
-      // The payload's total, never items.length — and when the backend capped
-      // its count, "500+" rather than a precise-looking wrong number.
-      total: page == null ? null : resultCount(page.total, capped: page.totalCapped),
-      chips: _WorkModeChips(selected: query.workModes),
-    );
+      SliverToBoxAdapter(
+        child: _SearchCard(
+          search: Autosuggest(
+            controller: _search,
+            hint: 'Skills, designation or company',
+            prefixIcon: Icons.search_rounded,
+            fetch: (term) => ref.read(jobsRepositoryProvider).suggestTitles(term),
+            // Whatever is typed searches, chosen from the list or not.
+            onSubmitted: _submitSearch,
+          ),
+          location: Autosuggest(
+            controller: _location,
+            hint: 'Enter location',
+            fetch: (term) => ref.read(jobsRepositoryProvider).suggestLocations(term),
+            // Typed text submits as-is; a chosen suggestion submits its label.
+            onSubmitted: (_) => _searchBoth(),
+          ),
+          onSearch: _searchBoth,
+        ),
+      ),
+      SliverToBoxAdapter(child: _ChipRow(query: query)),
+    ];
 
     final List<Widget> slivers = results.when(
       loading: () => [
         SliverPadding(
-          padding: const EdgeInsets.all(Sp.x4),
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, Fx.navClearance),
           sliver: SliverList.separated(
             itemCount: 6,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (_, _) => const JobCardSkeleton(),
           ),
         ),
@@ -157,7 +175,10 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
       error: (e, _) => [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: ErrorView(error: e, onRetry: () => ref.invalidate(jobSearchProvider)),
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: Fx.navClearance),
+            child: ErrorView(error: e, onRetry: () => ref.invalidate(jobSearchProvider)),
+          ),
         ),
       ],
       data: (page) {
@@ -165,17 +186,20 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
           return [
             SliverFillRemaining(
               hasScrollBody: false,
-              child: EmptyState(
-                icon: Icons.search_off_rounded,
-                title: 'No jobs matched',
-                message: query.hasFilters
-                    ? 'Try removing a filter or widening the location.'
-                    : 'Try a different job title or skill.',
-                actionLabel: query.hasFilters ? 'Clear filters' : null,
-                onAction: query.hasFilters
-                    ? () => ref.read(jobQueryProvider.notifier).state =
-                        query.copyWith(clearFilters: true)
-                    : null,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: Fx.navClearance),
+                child: EmptyState(
+                  icon: Icons.search_off_rounded,
+                  title: 'No jobs matched',
+                  message: query.hasFilters
+                      ? 'Try removing a filter or widening the location.'
+                      : 'Try a different job title or skill.',
+                  actionLabel: query.hasFilters ? 'Clear filters' : null,
+                  onAction: query.hasFilters
+                      ? () => ref.read(jobQueryProvider.notifier).state =
+                          query.copyWith(clearFilters: true)
+                      : null,
+                ),
               ),
             ),
           ];
@@ -183,15 +207,37 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
         return [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x3, Sp.x4, 10),
-              child: _ResultsHeader(page: page, sort: query.sort, filters: query.filterCount),
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        // The payload's total, never items.length — and when
+                        // the backend capped its count, "500+" rather than a
+                        // precise-looking wrong number (rule 5).
+                        '${resultCount(page.total, capped: page.totalCapped)} '
+                        '${page.total == 1 && !page.totalCapped ? 'job' : 'jobs'} found',
+                        style: const TextStyle(
+                          fontFamily: Fonts.display,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: C.ink900,
+                        ),
+                      ),
+                    ),
+                  ),
+                  _SortMenu(sort: query.sort),
+                ],
+              ),
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: Sp.x4),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             sliver: SliverList.separated(
               itemCount: page.items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, i) {
                 final job = page.items[i];
                 return JobCard(job: job, onTap: () => context.push(Routes.job(job.id)));
@@ -199,8 +245,10 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
             ),
           ),
           SliverToBoxAdapter(
-            child: page.loadingMore
-                ? const Padding(
+            child: Column(
+              children: [
+                if (page.loadingMore)
+                  const Padding(
                     padding: EdgeInsets.all(Sp.x4),
                     child: Center(
                       child: SizedBox(
@@ -209,46 +257,42 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2.4),
                       ),
                     ),
-                  )
-                // Room for the floating Ask pill under the last card.
-                : const SizedBox(height: 88),
+                  ),
+                // Room for the floating tab bar under the last card.
+                const SizedBox(height: Fx.navClearance),
+              ],
+            ),
           ),
         ];
       },
     );
 
     return Scaffold(
-      appBar: const MainTopBar(),
-      floatingActionButton: JfAskButton(onPressed: () => context.push(Routes.assistant)),
-      body: RefreshIndicator(
-        onRefresh: () => ref.read(jobSearchProvider.notifier).refresh(),
-        child: CustomScrollView(
-          controller: _scroll,
-          slivers: [SliverToBoxAdapter(child: band), ...slivers],
+      backgroundColor: Colors.transparent,
+      body: FloodBackground(
+        child: SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: () => ref.read(jobSearchProvider.notifier).refresh(),
+            child: CustomScrollView(
+              controller: _scroll,
+              slivers: [...head, ...slivers],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// The search band: the web hero's headline with "role" in mint, the live
-/// count, the white search card and the one-tap work-mode chips.
-class _SearchBand extends StatelessWidget {
-  const _SearchBand({
-    required this.search,
-    required this.location,
-    required this.onSearch,
-    required this.total,
-    required this.chips,
-  });
+/// The white search card: keywords, a hairline, the place with its pink pin,
+/// and the gradient Search button.
+class _SearchCard extends StatelessWidget {
+  const _SearchCard({required this.search, required this.location, required this.onSearch});
 
   final Widget search;
   final Widget location;
   final VoidCallback onSearch;
-
-  /// Null until the first page answers.
-  final String? total;
-  final Widget chips;
 
   @override
   Widget build(BuildContext context) {
@@ -260,209 +304,202 @@ class _SearchBand extends StatelessWidget {
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
         focusedBorder: InputBorder.none,
-        contentPadding: const EdgeInsets.symmetric(vertical: 13),
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        hintStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: C.ink400),
       ),
     );
-    final soft = Colors.white.withValues(alpha: 0.9);
 
-    return JfGradientCard(
-      radius: BorderRadius.zero,
-      gradient: Gradients.band2,
-      padding: const EdgeInsets.fromLTRB(Sp.x4, Sp.x4, Sp.x4, Sp.x4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const JfHeadline(lead: 'Search every open ', highlight: 'role'),
-          const SizedBox(height: 2),
-          Text.rich(
-            TextSpan(
-              children: [
-                if (total != null) ...[
-                  TextSpan(
-                    text: total,
-                    style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white),
-                  ),
-                  const TextSpan(text: ' openings live right now'),
-                ] else
-                  const TextSpan(text: 'Openings live right now'),
-                const TextSpan(text: ' · updated continuously'),
-              ],
-            ),
-            style: TextStyle(fontSize: 13, height: 1.35, color: soft),
-          ),
-          const SizedBox(height: Sp.x3),
-          Container(
-            decoration: BoxDecoration(
-              color: C.surface,
-              borderRadius: R.brXl,
-              boxShadow: const [
-                BoxShadow(color: Color(0x40070D1F), blurRadius: 26),
-              ],
-            ),
-            child: Theme(
-              data: bare,
-              child: Column(
+    return FloodCard(
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      child: Theme(
+        data: bare,
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              search,
+              const Divider(height: 1, indent: 8, endIndent: 8, color: Fx.divider),
+              Row(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(left: 2, right: 6),
-                    child: search,
+                  const Padding(
+                    padding: EdgeInsets.only(left: 12, right: 4),
+                    child: Icon(Icons.place_outlined, size: 19, color: C.pink500),
                   ),
-                  const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(2, 0, 6, 0),
-                    child: Row(
-                      children: [
-                        Expanded(child: location),
-                        FilledButton(
-                          onPressed: onSearch,
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(64, 38),
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                          ),
-                          child: const Text('Search'),
-                        ),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: location),
                 ],
               ),
-            ),
+              const SizedBox(height: 4),
+              FloodButton(label: 'Search', onPressed: onSearch),
+            ],
           ),
-          const SizedBox(height: Sp.x3),
-          chips,
-        ],
+        ),
       ),
     );
   }
 }
 
-/// "Showing 1–20 of 137 jobs", then sort and filters.
-class _ResultsHeader extends StatelessWidget {
-  const _ResultsHeader({required this.page, required this.sort, required this.filters});
+/// One horizontal row: the dark Filters chip with its mint count, every
+/// active filter as a light-blue chip with ✕, then quick one-tap filters.
+/// Every chip writes the same [JobQuery] the filter sheet does, so the two
+/// never disagree.
+class _ChipRow extends ConsumerWidget {
+  const _ChipRow({required this.query});
+  final JobQuery query;
 
-  final JobsPage page;
-  final String? sort;
-  final int filters;
+  static const _posted = {1: 'Last 24 hours', 3: 'Last 3 days', 7: 'Last week', 30: 'Last month'};
 
-  @override
-  Widget build(BuildContext context) {
-    const strong = TextStyle(fontWeight: FontWeight.w700, color: C.ink900);
-    // A Wrap, not a Row: on a narrow phone (or at a large text size) the
-    // controls drop under the count rather than overflowing it.
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: Sp.x2,
-      runSpacing: Sp.x2,
-      children: [
-        Text.rich(
-          TextSpan(
-            children: [
-              const TextSpan(text: 'Showing '),
-              // How many are on screen is a range, not a total; the total is
-              // the payload's (rule 5).
-              TextSpan(text: '1–${page.items.length}', style: strong),
-              const TextSpan(text: ' of '),
-              TextSpan(
-                text: resultCount(page.total, capped: page.totalCapped),
-                style: strong,
-              ),
-              TextSpan(text: page.total == 1 ? ' job' : ' jobs'),
-            ],
-          ),
-          style: const TextStyle(fontSize: 13, color: C.ink700),
-        ),
-        // A Wrap too: "Highest salary" beside "Filters · 4" is wider than a
-        // 390px phone's row.
-        Wrap(
-          spacing: Sp.x2,
-          runSpacing: Sp.x2,
-          children: [
-            _SortMenu(sort: sort),
-            _FilterButton(count: filters),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// One-tap work-mode filter: the most common narrowing, kept out of the
-/// sheet. It writes the same `work_modes` the filter sheet does, so the two
-/// never disagree. Frosted pills on the band, as the web hero's are.
-class _WorkModeChips extends ConsumerWidget {
-  const _WorkModeChips({required this.selected});
-  final List<String> selected;
+  static String _lakhs(double v) => v == v.truncateToDouble() ? '${v.toInt()}' : '$v';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    void pick(List<String> modes) {
-      final q = ref.read(jobQueryProvider);
-      ref.read(jobQueryProvider.notifier).state = q.copyWith(workModes: modes);
-    }
+    void set(JobQuery next) => ref.read(jobQueryProvider.notifier).state = next;
+    final q = query;
 
-    Widget chip(String label, List<String> modes) {
-      final on = modes.isEmpty
-          ? selected.isEmpty
-          : selected.length == 1 && selected.first == modes.first;
-      return Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: Semantics(
-          selected: on,
-          button: true,
+    final active = <(String, VoidCallback)>[
+      for (final l in q.locations)
+        (l, () => set(q.copyWith(locations: q.locations.where((x) => x != l).toList()))),
+      for (final m in q.workModes)
+        (labelFor(workModeLabels, m), () => set(q.copyWith(workModes: q.workModes.where((x) => x != m).toList()))),
+      for (final t in q.jobTypes)
+        (labelFor(jobTypeLabels, t), () => set(q.copyWith(jobTypes: q.jobTypes.where((x) => x != t).toList()))),
+      for (final s in q.skillLevels)
+        (labelFor(skillLevelLabels, s), () => set(q.copyWith(skillLevels: q.skillLevels.where((x) => x != s).toList()))),
+      for (final s in q.skills)
+        (s, () => set(q.copyWith(skills: q.skills.where((x) => x != s).toList()))),
+      if (q.company != null && q.company!.trim().isNotEmpty)
+        (q.company!.trim(), () => set(q.copyWith(company: null))),
+      if (q.companyIds.isNotEmpty)
+        (
+          q.companyIds.length == 1 ? '1 company' : '${q.companyIds.length} companies',
+          () => set(q.copyWith(companyIds: const [])),
+        ),
+      if (q.expMin != null || q.expMax != null)
+        (experienceRangeLabel(q.expMin, q.expMax), () => set(q.copyWith(expMin: null, expMax: null))),
+      if (q.minSalary != null || q.maxSalary != null)
+        (
+          q.minSalary != null && q.maxSalary != null
+              ? '${_lakhs(q.minSalary!)} - ${_lakhs(q.maxSalary!)} LPA'
+              : q.minSalary != null
+                  ? '${_lakhs(q.minSalary!)}+ LPA'
+                  : 'Up to ${_lakhs(q.maxSalary!)} LPA',
+          () => set(q.copyWith(minSalary: null, maxSalary: null)),
+        ),
+      if (q.postedWithin != null)
+        (_posted[q.postedWithin] ?? 'Last ${q.postedWithin} days', () => set(q.copyWith(postedWithin: null))),
+    ];
+
+    final quick = <(String, VoidCallback)>[
+      if (!q.workModes.contains('remote'))
+        (labelFor(workModeLabels, 'remote'), () => set(q.copyWith(workModes: [...q.workModes, 'remote']))),
+      if (!q.workModes.contains('hybrid'))
+        (labelFor(workModeLabels, 'hybrid'), () => set(q.copyWith(workModes: [...q.workModes, 'hybrid']))),
+      // A floor from the sheet's own salary choices (salaryFloors).
+      if (q.minSalary == null && q.maxSalary == null)
+        ('${salaryFloors[1]}+ LPA', () => set(q.copyWith(minSalary: salaryFloors[1].toDouble()))),
+      if (q.postedWithin == null) ('Last week', () => set(q.copyWith(postedWithin: 7))),
+    ];
+
+    final count = q.filterCount;
+    return SizedBox(
+      height: 34 + 14 + 8,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        clipBehavior: Clip.none,
+        children: [
+          _Chip(
+            label: 'Filters',
+            semantics: count > 0 ? 'Filters, $count applied' : 'Filters',
+            dark: true,
+            icon: Icons.tune_rounded,
+            badge: count,
+            onTap: () => showJobFilterSheet(context),
+          ),
+          for (final (label, remove) in active)
+            _Chip(label: label, semantics: 'Remove filter $label', active: true, onTap: remove),
+          for (final (label, add) in quick) _Chip(label: label, semantics: 'Filter: $label', onTap: add),
+        ],
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({
+    required this.label,
+    required this.semantics,
+    required this.onTap,
+    this.dark = false,
+    this.active = false,
+    this.icon,
+    this.badge = 0,
+  });
+
+  final String label;
+  final String semantics;
+  final VoidCallback onTap;
+  final bool dark;
+  final bool active;
+  final IconData? icon;
+  final int badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = dark ? C.ink900 : (active ? C.brand50 : C.surface);
+    final fg = dark ? Colors.white : (active ? C.brand600 : C.ink900);
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Semantics(
+        button: true,
+        label: semantics,
+        excludeSemantics: true,
+        child: Container(
+          decoration: const BoxDecoration(
+            borderRadius: R.brPill,
+            boxShadow: [BoxShadow(color: Color(0x14273C8C), blurRadius: 10, offset: Offset(0, 3))],
+          ),
           child: Material(
-            color: on ? Colors.white : Colors.white.withValues(alpha: 0.14),
+            color: bg,
             borderRadius: R.brPill,
             child: InkWell(
               borderRadius: R.brPill,
-              onTap: () => pick(modes),
+              onTap: onTap,
               child: Container(
-                constraints: const BoxConstraints(minHeight: Touch.min),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 13),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: R.brPill,
-                  border: Border.all(color: Colors.white.withValues(alpha: on ? 1 : 0.28)),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: on ? C.brand600 : Colors.white,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[Icon(icon, size: 15, color: fg), const SizedBox(width: 6)],
+                    Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: fg)),
+                    if (active) ...[
+                      const SizedBox(width: 6),
+                      Icon(Icons.close_rounded, size: 14, color: fg),
+                    ],
+                    if (badge > 0) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        constraints: const BoxConstraints(minWidth: 18),
+                        height: 18,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: C.mint, borderRadius: BorderRadius.circular(9)),
+                        child: Text(
+                          '$badge',
+                          textScaler: TextScaler.noScaling,
+                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: C.night),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
           ),
         ),
-      );
-    }
-
-    return SizedBox(
-      height: Touch.min,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(
-                'WORK MODE',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                  color: Colors.white.withValues(alpha: 0.8),
-                ),
-              ),
-            ),
-          ),
-          chip('All jobs', const []),
-          chip(labelFor(workModeLabels, 'remote'), const ['remote']),
-          chip(labelFor(workModeLabels, 'hybrid'), const ['hybrid']),
-          chip(labelFor(workModeLabels, 'onsite'), const ['onsite']),
-        ],
       ),
     );
   }
@@ -470,9 +507,13 @@ class _WorkModeChips extends ConsumerWidget {
 
 /// "Sort by", as the web's results header offers it: most recent, highest
 /// salary, most applied. Changing it starts a fresh page 1, like a filter.
+/// Drawn as the design's quiet "Newest first ▾".
 class _SortMenu extends ConsumerWidget {
   const _SortMenu({required this.sort});
   final String? sort;
+
+  /// The design's wording for the default order; the others keep the web's.
+  static String _label(String v) => v == 'recent' ? 'Newest first' : (jobSortLabels[v] ?? v);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -489,71 +530,22 @@ class _SortMenu extends ConsumerWidget {
           CheckedPopupMenuItem<String>(
             value: v,
             checked: v == current,
-            child: Text(jobSortLabels[v]!),
+            child: Text(_label(v)),
           ),
       ],
       child: Container(
-        constraints: const BoxConstraints(minHeight: Touch.min + 2),
-        padding: const EdgeInsets.only(left: 10, right: 6),
-        decoration: BoxDecoration(
-          color: C.surface,
-          borderRadius: R.brMd,
-          border: Border.all(color: C.field),
-        ),
+        constraints: const BoxConstraints(minHeight: Touch.primary),
+        padding: const EdgeInsets.only(left: 8, right: 2),
+        alignment: Alignment.center,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              jobSortLabels[current] ?? jobSortLabels.values.first,
-              style: const TextStyle(fontSize: 12.5, color: C.ink900),
+              _label(current),
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.ink500),
             ),
-            const Icon(Icons.arrow_drop_down_rounded, size: 20, color: C.ink700),
+            const Icon(Icons.arrow_drop_down_rounded, size: 20, color: C.ink500),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterButton extends StatelessWidget {
-  const _FilterButton({required this.count});
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: count > 0 ? 'Filters, $count applied' : 'Filters',
-      button: true,
-      excludeSemantics: true,
-      child: Material(
-        color: C.brand50,
-        borderRadius: R.brMd,
-        child: InkWell(
-          onTap: () => showJobFilterSheet(context),
-          borderRadius: R.brMd,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: Touch.min + 2),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              borderRadius: R.brMd,
-              border: Border.all(color: C.brand500),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.tune_rounded, size: 15, color: C.brand600),
-                const SizedBox(width: 5),
-                Text(
-                  count > 0 ? 'Filters · $count' : 'Filters',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: C.brand600,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

@@ -31,6 +31,7 @@ import '../authentication/auth_controller.dart';
 Future<void> showVerifyEmailSheet(BuildContext context) async {
   final verified = await showModalBottomSheet<bool>(
     context: context,
+    useRootNavigator: true, // above the floating tab bar
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => const VerifyEmailSheet(),

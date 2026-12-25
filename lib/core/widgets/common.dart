@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../config/environment.dart';
 import '../theme/tokens.dart';
 import '../utils/format.dart';
+import 'flood.dart';
 import 'jf.dart';
 
 /// A small status or attribute chip.
@@ -94,12 +95,17 @@ class CompanyLogo extends StatelessWidget {
     // A solid tile in the employer's own tone with white initials — the
     // redesign's (and the web card's) mark, so a list of logo-less companies
     // is not a column of identical squares.
-    final fallback = JfInitialsTile(name: name, size: size, radius: R.md);
+    // Final design (Dec 2026): a gradient tile in the employer's tone.
+    final fallback = FloodInitials(
+      name: name,
+      size: size,
+      colors: FloodInitials.gradients[(toneOf(name) - 1) % FloodInitials.gradients.length],
+    );
 
     if (path == null || path!.isEmpty) return fallback;
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(R.md),
+      borderRadius: BorderRadius.circular(size * .32),
       child: CachedNetworkImage(
         imageUrl: absoluteMediaUrl(path!),
         width: size,

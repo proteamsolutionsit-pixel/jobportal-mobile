@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../core/providers.dart';
 import '../core/theme/tokens.dart';
 import '../core/widgets/common.dart';
+import '../core/widgets/flood.dart';
 import '../core/widgets/jf.dart';
 import '../features/jobseeker/authentication/auth_controller.dart';
 import 'router.dart';
@@ -34,27 +35,14 @@ class AppShell extends ConsumerWidget {
 
   /// The web nav's five destinations and order. "Dashboard" is the web's word
   /// for the home tab; the route stays `/home`.
-  static const _tabs = <({String path, IconData icon, IconData active, String label})>[
-    (path: Routes.home, icon: Icons.home_outlined, active: Icons.home_rounded, label: 'Dashboard'),
-    (path: Routes.jobs, icon: Icons.search_rounded, active: Icons.search_rounded, label: 'Jobs'),
-    (
-      path: Routes.applications,
-      icon: Icons.article_outlined,
-      active: Icons.article_rounded,
-      label: 'Applications',
-    ),
-    (
-      path: Routes.saved,
-      icon: Icons.star_outline_rounded,
-      active: Icons.star_rounded,
-      label: 'Saved',
-    ),
-    (
-      path: Routes.profile,
-      icon: Icons.person_outline_rounded,
-      active: Icons.person_rounded,
-      label: 'Profile',
-    ),
+  /// The five tabs of the final design (Dec 2026): Home, Jobs, Applied,
+  /// Saved, Profile, on the dark floating bar.
+  static const _tabs = <({String path, IconData icon, String label})>[
+    (path: Routes.home, icon: Icons.home_rounded, label: 'Home'),
+    (path: Routes.jobs, icon: Icons.search_rounded, label: 'Jobs'),
+    (path: Routes.applications, icon: Icons.assignment_turned_in_outlined, label: 'Applied'),
+    (path: Routes.saved, icon: Icons.bookmark_border_rounded, label: 'Saved'),
+    (path: Routes.profile, icon: Icons.person_outline_rounded, label: 'Profile'),
   ];
 
   int get _index {
@@ -73,9 +61,13 @@ class AppShell extends ConsumerWidget {
         if (!didPop) context.go(Routes.home);
       },
       child: Scaffold(
-        body: SafeArea(top: false, child: child),
-        bottomNavigationBar: JfBottomNav(
-          items: [for (final t in _tabs) (icon: t.icon, active: t.active, label: t.label)],
+        backgroundColor: Fx.page,
+        // The bar floats over the page, so every tab scrolls beneath it and
+        // keeps Fx.navClearance of room at the bottom of its content.
+        extendBody: true,
+        body: child,
+        bottomNavigationBar: FloodNavBar(
+          items: [for (final t in _tabs) (icon: t.icon, label: t.label)],
           selectedIndex: _index,
           onSelected: (i) {
             if (i == _index) return;
@@ -87,7 +79,6 @@ class AppShell extends ConsumerWidget {
   }
 }
 
-/// The bell, amber, with its red unread badge. Shown in each tab's app bar.
 class NotificationBell extends ConsumerWidget {
   const NotificationBell({super.key});
 

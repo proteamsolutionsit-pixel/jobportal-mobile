@@ -22,6 +22,7 @@ import '../../../core/theme/tokens.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/autosuggest.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../data/repositories/jobs_repository.dart';
 import 'jobs_controller.dart';
 
@@ -130,8 +131,16 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
               children: [
                 const ToneBadge(icon: Icons.tune_rounded, tone: (wash: C.brand50, border: C.brand100, ink: C.brand600, solid: C.brand500), size: 32),
                 const SizedBox(width: Sp.x3),
-                Expanded(
-                  child: Text('Filters', style: Theme.of(context).textTheme.titleLarge),
+                const Expanded(
+                  child: Text(
+                    'Filters',
+                    style: TextStyle(
+                      fontFamily: Fonts.display,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: C.ink900,
+                    ),
+                  ),
                 ),
                 if (hasDraftFilters)
                   TextButton(onPressed: _clear, child: const Text('Clear all')),
@@ -406,7 +415,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.all(Sp.x4),
-              child: PrimaryButton(label: 'Show results', onPressed: _apply),
+              child: FloodButton(label: 'Show results', onPressed: _apply),
             ),
           ),
         ],

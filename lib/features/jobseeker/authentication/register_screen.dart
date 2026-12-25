@@ -27,7 +27,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/tokens.dart';
-import '../../../core/widgets/common.dart';
+import '../../../core/widgets/flood.dart';
 import '../../../core/widgets/states.dart';
 import '../../../routing/router.dart';
 import 'auth_backdrop.dart';
@@ -140,28 +140,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       top: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              // A Wrap: at a large text size the pill drops under the logo
-              // rather than squeezing it.
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: Sp.x3,
-              runSpacing: 10,
-              children: [
-                AuthLogoBadge(name: name),
-                const AuthAiPill(label: 'Free for candidates'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          const AuthHeadline(lead: 'Create your ', highlight: 'free', tail: ' account'),
-          const SizedBox(height: 4),
-          const Text(
+          AuthLogoRow(name: name, pill: const AuthAiPill(label: 'Free for candidates')),
+          const SizedBox(height: 18),
+          const AuthHeadline(lead: 'Create your ', highlight: 'free', tail: ' account', fontSize: 27),
+          const SizedBox(height: 6),
+          const AuthSubline(
             'Join in under a minute. Add your CV and the rest of your profile '
             'afterwards.',
-            style: TextStyle(fontSize: 13.5, height: 1.4, color: AuthColors.soft),
           ),
         ],
       ),
@@ -172,9 +157,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             eyebrow: 'AI-POWERED JOB MATCHING',
             title: 'Register as a job seeker',
           ),
-          const SizedBox(height: Sp.x4),
+          const SizedBox(height: 14),
           _formBody(context),
-          const SizedBox(height: Sp.x2),
+          const SizedBox(height: 6),
           AuthSwitchLine(
             prompt: 'Already have an account?',
             action: 'Sign in',
@@ -199,9 +184,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.name],
-            decoration: const InputDecoration(
-              labelText: 'Full name',
-              prefixIcon: Icon(Icons.person_outline_rounded, size: 19),
+            decoration: authInputDecoration(
+              label: 'Full name',
+              icon: Icons.person_outline_rounded,
+              tone: FloodPill.green,
             ),
             validator: (v) =>
                 _fieldErrors['full_name'] ??
@@ -215,9 +201,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             textInputAction: TextInputAction.next,
             autocorrect: false,
             autofillHints: const [AutofillHints.email],
-            decoration: const InputDecoration(
-              labelText: 'Email address',
-              prefixIcon: Icon(Icons.mail_outline_rounded, size: 19),
+            decoration: authInputDecoration(
+              label: 'Email address',
+              icon: Icons.mail_outline_rounded,
+              tone: FloodPill.blue,
             ),
             validator: (v) =>
                 _fieldErrors['email'] ??
@@ -230,9 +217,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             keyboardType: TextInputType.phone,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.telephoneNumber],
-            decoration: const InputDecoration(
-              labelText: 'Mobile number (optional)',
-              prefixIcon: Icon(Icons.phone_outlined, size: 19),
+            decoration: authInputDecoration(
+              label: 'Mobile number (optional)',
+              icon: Icons.phone_outlined,
+              tone: FloodPill.teal,
               // Deliberately no "we will verify this". Mobile number
               // verification was deferred by the owner and there is no
               // sender behind it — promising it would be a lie.
@@ -247,12 +235,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             obscureText: _obscure,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.newPassword],
-            decoration: InputDecoration(
-              labelText: 'Password',
-              prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
+            decoration: authInputDecoration(
+              label: 'Password',
+              icon: Icons.lock_outline_rounded,
+              tone: FloodPill.violet,
               helperText: 'At least 8 characters.',
               errorMaxLines: 3,
-              suffixIcon: IconButton(
+              suffix: IconButton(
                 tooltip: _obscure ? 'Show password' : 'Hide password',
                 icon: Icon(
                   _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
@@ -279,9 +268,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             controller: _confirm,
             obscureText: _obscure,
             textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(
-              labelText: 'Confirm password',
-              prefixIcon: Icon(Icons.lock_outline_rounded, size: 19),
+            decoration: authInputDecoration(
+              label: 'Confirm password',
+              icon: Icons.lock_outline_rounded,
+              tone: FloodPill.violet,
             ),
             validator: (v) {
               if (_fieldErrors['password_confirm'] != null) {
@@ -294,7 +284,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           const SizedBox(height: Sp.x5),
 
           // ---- career stage ------------------------------------------------
-          Text('Where are you in your career?', style: text.titleSmall?.copyWith(color: C.ink900)),
+          const Text(
+            'Where are you in your career?',
+            style: TextStyle(
+              fontFamily: Fonts.display,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: C.ink900,
+            ),
+          ),
           const SizedBox(height: Sp.x2),
           SegmentedButton<bool>(
             key: const ValueKey('career-stage'),
@@ -315,8 +313,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             showSelectedIcon: false,
             style: SegmentedButton.styleFrom(
               minimumSize: const Size(0, Touch.primary),
+              backgroundColor: AuthColors.field,
+              foregroundColor: C.ink700,
               selectedBackgroundColor: C.brand50,
               selectedForegroundColor: C.brand600,
+              side: const BorderSide(color: Color(0xFFE3E7F2)),
             ),
             onSelectionChanged: (s) => setState(() {
               _fresher = s.isEmpty ? null : s.first;
@@ -331,7 +332,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     key: const ValueKey('experience-years'),
                     initialValue: _years,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Years'),
+                    decoration: authInputDecoration(label: 'Years'),
                     items: [
                       for (var y = 0; y <= 40; y++)
                         DropdownMenuItem(value: y, child: Text(y == 1 ? '1 year' : '$y years')),
@@ -345,7 +346,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     key: const ValueKey('experience-months'),
                     initialValue: _months,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Months'),
+                    decoration: authInputDecoration(label: 'Months'),
                     items: [
                       for (var m = 0; m <= 11; m++)
                         DropdownMenuItem(value: m, child: Text(m == 1 ? '1 month' : '$m months')),
@@ -392,7 +393,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ),
           const SizedBox(height: Sp.x4),
 
-          PrimaryButton(label: 'Create account', cta: true, busy: _busy, onPressed: _submit),
+          AuthPrimaryButton(label: 'Create account', arrow: true, busy: _busy, onPressed: _submit),
         ],
       ),
     );
